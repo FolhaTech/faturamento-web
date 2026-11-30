@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { getUsuarioAtual } from "@/lib/auth/sessao";
 import { LogoutButton } from "./LogoutButton";
+import { VersaoIndicador } from "./VersaoIndicador";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -37,6 +38,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
         )}
         {children}
+        <VersaoIndicador />
       </body>
     </html>
   );
