@@ -38,9 +38,13 @@ export function calcularRetencoes(base: number, baseInss: number): RetencoesFont
   return r;
 }
 
+/** Siglas VR/VA/VT como palavra inteira (ex.: "VR ANTECIPADO ADMISSAO", "VT/VR") — evita casar "VA" dentro de outras palavras. */
+const SIGLAS_EXCLUIDAS_BASE_INSS = /\b(VR|VA|VT)\b/;
+
+/** Eventos de VR/VA/VT (inclusive "VR/VA/VT ANTECIPADO", "VR ANTECIPADO ADMISSAO") saem da base do INSS, junto com os vales por extenso. */
 export function ehBeneficioExcluidoDaBaseInss(evento: string): boolean {
   const n = normalizaTexto(evento);
-  return CATEGORIAS_EXCLUIDAS_BASE_INSS.some((cat) => n.includes(cat));
+  return CATEGORIAS_EXCLUIDAS_BASE_INSS.some((cat) => n.includes(cat)) || SIGLAS_EXCLUIDAS_BASE_INSS.test(n);
 }
 
 export interface RubricaSomada {
