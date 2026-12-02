@@ -208,15 +208,6 @@ function HistoricoReservas({ dados }: { dados: Historico }) {
   }
   const abatimentosAtivos = [...dados.usos.filter((credito) => !credito.retirado), ...feriasRetiradas.values(), ...dados.manuais];
 
-  // Encadeia os meses: o "Saldo anterior" de um mês é sempre o "Saldo para o próximo mês" do mês anterior da lista.
-  // Só o mês mais antigo parte do saldo acumulado até o mês anterior a ele.
-  const saldos = new Map<number, { anterior: number; proximo: number }>();
-  [...meses].sort((a, b) => a - b).forEach((mes, indice, crescente) => {
-    const anterior = indice === 0 ? saldoReserva(dados.cobrancas, abatimentosAtivos, mes - 1, "ferias", "*").saldo : saldos.get(crescente[indice - 1])!.proximo;
-    const abatidoNoMes = abatimentosAtivos.filter((u) => u.tipo === "ferias" && u.mes === mes).reduce((total, u) => total + u.valor, 0);
-    saldos.set(mes, { anterior, proximo: Math.max(0, anterior - abatidoNoMes) });
-  });
-
   return (
     <ul className="divide-y divide-neutral-200">
       {meses.map((mes) => {
@@ -227,7 +218,6 @@ function HistoricoReservas({ dados }: { dados: Historico }) {
         const fechamento = saldoReserva(dados.cobrancas, abatimentosAtivos, mes, "ferias", "*");
         const provisionado = fechamento.cobrado - abertura.cobrado;
         const abatido = fechamento.usado - abertura.usado;
-        const saldo = saldos.get(mes)!;
         return (
           <li key={mes} className="space-y-1 py-2">
             <p className="font-semibold">{exibirMes(mes)}</p>
@@ -239,10 +229,10 @@ function HistoricoReservas({ dados }: { dados: Historico }) {
             )}
             {(provisionado !== 0 || abatido !== 0) && (
               <dl aria-label="Movimentação da reserva de férias" className="grid grid-cols-2 gap-2 rounded bg-neutral-50 p-2 sm:grid-cols-4">
-                <div><dt>Saldo anterior</dt><dd>{valor(saldo.anterior)}</dd></div>
+                <div><dt>Saldo anterior</dt><dd>{valor(abertura.saldo)}</dd></div>
                 <div><dt>Férias provisionadas no mês</dt><dd>{valor(provisionado)}</dd></div>
                 <div><dt>Férias abatidas no mês</dt><dd>{valor(abatido)}</dd></div>
-                <div><dt>Saldo para o próximo mês</dt><dd className="font-semibold">{valor(saldo.proximo)}</dd></div>
+                <div><dt>Saldo para o próximo mês</dt><dd className="font-semibold">{valor(Math.max(0, abertura.saldo - abatido))}</dd></div>
               </dl>
             )}
             {creditos.map((credito, indice) => (
