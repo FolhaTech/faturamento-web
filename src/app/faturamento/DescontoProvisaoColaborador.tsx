@@ -208,14 +208,12 @@ function HistoricoReservas({ dados }: { dados: Historico }) {
   }
   const abatimentosAtivos = [...dados.usos.filter((credito) => !credito.retirado), ...feriasRetiradas.values(), ...dados.manuais];
 
-  // A provisão do mês anterior NÃO entra no "Saldo anterior" quando aquele mês teve férias abatidas: o mês seguinte abre com o
-  // mesmo "Saldo para o próximo mês" dele (anterior − abatido). Nos demais meses o saldo acumula normalmente.
-  const abatidoEm = (mes: number) => abatimentosAtivos.filter((u) => u.tipo === "ferias" && u.mes === mes).reduce((total, u) => total + u.valor, 0);
+  // A provisão do mês anterior NUNCA entra no "Saldo anterior": ele é o cobrado até dois meses atrás menos tudo o que já foi abatido
+  // (inclusive no mês anterior). Ex.: 11/2026 abre com o que 10/2026 fechou (anterior − abatido), sem a provisão de 10/2026.
   const saldoAnteriorDe = (mes: number) => {
-    const saldo = saldoReserva(dados.cobrancas, abatimentosAtivos, mes - 1, "ferias", "*").saldo;
-    if (abatidoEm(mes - 1) <= 0) return saldo;
-    const provisaoMesAnterior = saldoReserva(dados.cobrancas, abatimentosAtivos, mes - 1, "ferias", "*").cobrado - saldoReserva(dados.cobrancas, abatimentosAtivos, mes - 2, "ferias", "*").cobrado;
-    return Math.max(0, saldo - provisaoMesAnterior);
+    const ate = (m: number) => saldoReserva(dados.cobrancas, abatimentosAtivos, m, "ferias", "*");
+    const provisaoMesAnterior = ate(mes - 1).cobrado - ate(mes - 2).cobrado;
+    return Math.max(0, ate(mes - 1).saldo - provisaoMesAnterior);
   };
 
   return (
