@@ -1,7 +1,7 @@
 import { sincronizarCreditosFeriasDaFolha } from "../repo/reservasFaturadas";
 import type { CamposCompartilhados } from "../camposCompartilhados";
 import { listCampos } from "../repo/camposFaturamento";
-import { getFaturaSalvaDoUsuario, getFaturaSalvaPorId, type FaturaSalva } from "../repo/faturasSalvas";
+import { getFaturaSalvaDoUsuario, getFaturaSalvaPorId } from "../repo/faturasSalvas";
 import { listEventosExcluidosKeys } from "../repo/eventosExcluidos";
 import { listMovimentosByCompetencia } from "../repo/movimentos";
 import { aggregateByCcusto } from "./aggregate";
@@ -36,16 +36,6 @@ export interface EngineLinesCarregadas {
   versaoDe: { id: string; usuarioEmail: string; usuarioNome: string } | null;
   /** % a deduzir, adiantamento e base das retenções guardados junto com a versão salva mostrada — null no cálculo ao vivo e em versões de antes de esses valores serem guardados. */
   campos: CamposCompartilhados | null;
-  /** Quando a foto mostrada congela só alguns centros de custo (salvar parcial), os códigos deles — os demais vieram do cálculo ao vivo. null = foto da competência inteira ou cálculo ao vivo. */
-  ccustosCongelados: string[] | null;
-}
-
-/** Linhas de uma foto salva: a competência inteira, ou — numa foto parcial — as linhas congeladas por cima do cálculo ao vivo dos demais centros de custo. */
-async function linhasDaFoto(competencia: string, foto: FaturaSalva): Promise<{ lines: CalculatedLine[]; warnings: string[] }> {
-  if (!foto.ccustos) return { lines: foto.lines, warnings: foto.warnings };
-  const congelados = new Set(foto.ccustos);
-  const aoVivo = await calcularLinesAoVivo(competencia);
-  return { lines: [...aoVivo.lines.filter((l) => !congelados.has(l.ccustoCodigo)), ...foto.lines], warnings: aoVivo.warnings };
 }
 
 /**
@@ -75,25 +65,22 @@ export async function carregarEngineLines(competencia: string, usuarioEmail: str
   if (versaoId) {
     const versao = await getFaturaSalvaPorId(competencia, versaoId);
     if (versao) {
-      const { lines, warnings } = await linhasDaFoto(competencia, versao);
       return {
-        lines,
-        warnings,
+        lines: versao.lines,
+        warnings: versao.warnings,
         salvoEm: versao.salvoEm,
         previaTotalFaturaPorCcusto: versao.previaTotalFaturaPorCcusto,
         versaoDe: { id: versao.id, usuarioEmail: versao.usuarioEmail, usuarioNome: versao.usuarioNome },
         campos: versao.campos,
-        ccustosCongelados: versao.ccustos,
       };
     }
   }
   const salva = usuarioEmail ? await getFaturaSalvaDoUsuario(competencia, usuarioEmail) : null;
   if (salva) {
-    const { lines, warnings } = await linhasDaFoto(competencia, salva);
-    return { lines, warnings, salvoEm: salva.salvoEm, previaTotalFaturaPorCcusto: salva.previaTotalFaturaPorCcusto, versaoDe: null, campos: salva.campos, ccustosCongelados: salva.ccustos };
+    return { lines: salva.lines, warnings: salva.warnings, salvoEm: salva.salvoEm, previaTotalFaturaPorCcusto: salva.previaTotalFaturaPorCcusto, versaoDe: null, campos: salva.campos };
   }
   const { lines, warnings } = await calcularLinesAoVivo(competencia);
-  return { lines, warnings, salvoEm: null, previaTotalFaturaPorCcusto: null, versaoDe: null, campos: null, ccustosCongelados: null };
+  return { lines, warnings, salvoEm: null, previaTotalFaturaPorCcusto: null, versaoDe: null, campos: null };
 }
 
 /**
@@ -139,13 +126,7 @@ export async function calcularPreviaTotalFaturaPorCcusto(competencia: string, us
  * cobrar e o detalhe por colaborador existirem não os tem: nesse caso a Prévia inteira vem do cálculo ao vivo (os dois números e o casamento
  * por colaborador saem do mesmo estado da Prévia); sem Prévia ao vivo (foi apagada), fica a foto como está.
  */
-export async function resolverPreviaPorCcusto(competencia: string, usuarioEmail: string | null, congelada: PreviaTotalPorCcusto[] | null, ccustosCongelados: string[] | null = null): Promise<PreviaTotalPorCcusto[]> {
-  // Foto parcial: a Prévia dos centros de custo salvos vem congelada; a dos demais, do cálculo ao vivo.
-  if (ccustosCongelados) {
-    const salvos = new Set(ccustosCongelados);
-    const aoVivo = await calcularPreviaTotalFaturaPorCcusto(competencia, usuarioEmail);
-    return [...(congelada ?? []).filter((p) => salvos.has(p.ccustoCodigo)), ...aoVivo.filter((p) => !salvos.has(p.ccustoCodigo))];
-  }
+export async function resolverPreviaPorCcusto(competencia: string, usuarioEmail: string | null, congelada: PreviaTotalPorCcusto[] | null): Promise<PreviaTotalPorCcusto[]> {
   if (congelada && congelada.every((p) => p.valorCobrar !== undefined && p.colaboradores !== undefined)) return congelada;
   const aoVivo = await calcularPreviaTotalFaturaPorCcusto(competencia, usuarioEmail);
   if (aoVivo.length > 0 || !congelada) return aoVivo;

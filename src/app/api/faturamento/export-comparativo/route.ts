@@ -27,7 +27,7 @@ export async function GET(request: Request) {
   }
 
   const usuario = await getUsuarioAtual();
-  const { lines, previaTotalFaturaPorCcusto: previaCongelada, campos: camposDaFolha, ccustosCongelados } = await carregarEngineLines(competenciaFolha, url.searchParams.get("aoVivo") === "1" ? null : usuario?.email ?? null);
+  const { lines, previaTotalFaturaPorCcusto: previaCongelada, campos: camposDaFolha } = await carregarEngineLines(competenciaFolha, url.searchParams.get("aoVivo") === "1" ? null : usuario?.email ?? null);
   if (lines.length === 0) {
     return NextResponse.json({ error: `Nenhum lançamento encontrado para a competência ${competenciaFolha}.` }, { status: 404 });
   }
@@ -38,7 +38,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Centro de custo não encontrado nessa competência." }, { status: 404 });
   }
 
-  const previaTotalFaturaPorCcusto = await resolverPreviaPorCcusto(competenciaFolha, usuario?.email ?? null, previaCongelada, ccustosCongelados);
+  const previaTotalFaturaPorCcusto = await resolverPreviaPorCcusto(competenciaFolha, usuario?.email ?? null, previaCongelada);
   const previa =
     casarPreviasComCcustos(
       resumos.map((r) => ({ ccustoCodigo: r.ccustoCodigo, matriculas: r.colaboradores.map((c) => c.matricula) })),

@@ -216,9 +216,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_faturas_salvas_id ON faturas_salvas (id);
 ALTER TABLE faturas_salvas ADD COLUMN IF NOT EXISTS usuario_email TEXT NOT NULL DEFAULT 'sistema';
 ALTER TABLE faturas_salvas ADD COLUMN IF NOT EXISTS usuario_nome TEXT NOT NULL DEFAULT 'Versão salva antes do login por usuário';
 ALTER TABLE faturas_salvas ADD COLUMN IF NOT EXISTS descartada BOOLEAN NOT NULL DEFAULT false;
--- Códigos dos centros de custo congelados nesta foto (JSON). NULL = foto da competência inteira; preenchido = só esses centros de custo
--- ficam congelados, os demais seguem ao vivo (ver carregarEngineLines em calc/faturaCompetencia.ts).
-ALTER TABLE faturas_salvas ADD COLUMN IF NOT EXISTS ccustos TEXT;
 CREATE INDEX IF NOT EXISTS idx_faturas_salvas_competencia_salvo_em ON faturas_salvas (competencia, salvo_em DESC);
 CREATE INDEX IF NOT EXISTS idx_faturas_salvas_usuario ON faturas_salvas (competencia, usuario_email, salvo_em DESC);
 -- Total fatura (NF) já cobrado na Prévia correspondente, por Centro de Custo, congelado no

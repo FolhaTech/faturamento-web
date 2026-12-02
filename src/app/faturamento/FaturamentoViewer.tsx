@@ -1,7 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState } from "react";
-import { definirCcustoSelecionado } from "./ccustoSelecionado";
+import { Fragment, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PERCENTUAL_ISS_PADRAO, type CcustoResumo, type ColaboradorResumo, type RubricaSomada } from "@/lib/calc/aggregate";
 import { normalizaTexto } from "@/lib/text";
@@ -94,11 +93,6 @@ export function FaturamentoViewer({
   const [busyExclusao, setBusyExclusao] = useState(false);
   const [erroExclusao, setErroExclusao] = useState<string | null>(null);
   const resumo = useMemo(() => resumos.find((r) => r.ccustoCodigo === ccustoCodigo) ?? resumos[0] ?? null, [resumos, ccustoCodigo]);
-  // "Salvar fatura" (SalvarFaturaBanner) salva só o centro de custo mostrado aqui.
-  useEffect(() => {
-    definirCcustoSelecionado(resumo ? { codigo: resumo.ccustoCodigo, nome: resumo.ccustoNome } : null);
-    return () => definirCcustoSelecionado(null);
-  }, [resumo]);
   // Deduções digitadas por colaborador (campos na tabela de colaboradores): % a deduzir da Nota Fiscal e
   // adiantamento em reais — os dois saem do total dele. O card de totais soma e os links de PDF levam só
   // os do centro de custo mostrado. 0% / R$ 0 (ou vazio) é "sem dedução": o valor fica normal e o
