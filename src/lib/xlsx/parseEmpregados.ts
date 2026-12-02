@@ -77,7 +77,12 @@ export async function parseEmpregadosFile(buffer: Buffer): Promise<ResultadoPars
 }
 
 const CAMPOS_FATURAMENTO = new Set(["cod_servico", "descricao_servico", "cod_ccusto", "descricao_ccusto"]);
-const CAMPOS_LIMPAR_QUANDO_VAZIOS = new Set(["data_demissao", "motivo_demissao"]);
+/**
+ * A planilha é a fonte da verdade no envio de empregados: toda coluna que ela traz sobrescreve o cadastro, inclusive célula vazia
+ * (apaga o valor antigo). Só estes campos nunca são apagados por uma célula vazia — o cadastro depende deles (identificação, situação,
+ * salário e admissão) e uma linha em branco deles é mais provável de ser erro de exportação do que uma mudança.
+ */
+const CAMPOS_NUNCA_LIMPAR = new Set(["cod_emp", "cod_epr", "nome", "situacao", "salario", "admissao", "tipo_empregado"]);
 
 export async function parseCadastrosEmpregadosFile(buffer: Buffer) {
   const sheet = await lerAbaEmpregados(buffer);
@@ -108,7 +113,7 @@ export async function parseCadastrosEmpregadosFile(buffer: Buffer) {
     for (const campo of campos) {
       const celula = linha[campo.coluna] ?? null;
       if (asString(celula) === null) {
-        if (CAMPOS_LIMPAR_QUANDO_VAZIOS.has(campo.key)) dados[campo.key] = null;
+        if (!CAMPOS_NUNCA_LIMPAR.has(campo.key)) dados[campo.key] = null;
         continue;
       }
       const valor = campo.tipo === "number" ? asNumber(celula)

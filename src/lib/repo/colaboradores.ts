@@ -164,7 +164,7 @@ export async function upsertColaborador(input: ColaboradorInput): Promise<Colabo
   return (await getColaborador(input.matricula))!;
 }
 
-/** Importa por matrícula em uma transação, preservando os campos ausentes no arquivo. */
+/** Importa por matrícula em uma transação: o que o arquivo traz sobrescreve o cadastro (ver CAMPOS_NUNCA_LIMPAR em xlsx/parseEmpregados.ts); colunas que a planilha não tem são preservadas. */
 export async function importarColaboradoresEmLote(cadastros: ColaboradorInput[]) {
   await ensureSchema();
   const entrada = JSON.stringify(cadastros);
