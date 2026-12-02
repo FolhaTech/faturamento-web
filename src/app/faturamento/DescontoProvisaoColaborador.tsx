@@ -198,7 +198,15 @@ function HistoricoReservas({ dados }: { dados: Historico }) {
     .sort((a, b) => b - a);
   if (!meses.length) return <p>Nenhum registro confirmado.</p>;
 
-  const abatimentosAtivos = [...dados.usos.filter((credito) => !credito.retirado), ...dados.manuais];
+  // No quadro de movimentação, o "Crédito retirado de Férias" também sai do saldo: Saldo para o próximo mês = Saldo anterior − crédito.
+  // Se o mês já tem crédito ativo do mesmo período, só ele vale; entre os retirados fica o mais recente (dados.usos vem do mais novo pro mais antigo).
+  const chaveCredito = (c: { mes: number; periodo: string }) => c.mes + "|" + c.periodo;
+  const feriasAtivas = new Set(dados.usos.filter((c) => !c.retirado && c.tipo === "ferias").map(chaveCredito));
+  const feriasRetiradas = new Map<string, (typeof dados.usos)[number]>();
+  for (const c of dados.usos) {
+    if (c.retirado && c.tipo === "ferias" && !feriasAtivas.has(chaveCredito(c)) && !feriasRetiradas.has(chaveCredito(c))) feriasRetiradas.set(chaveCredito(c), c);
+  }
+  const abatimentosAtivos = [...dados.usos.filter((credito) => !credito.retirado), ...feriasRetiradas.values(), ...dados.manuais];
 
   return (
     <ul className="divide-y divide-neutral-200">
