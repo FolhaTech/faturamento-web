@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+import { lerCcustoSelecionado, observarCcustoSelecionado } from "./ccustoSelecionado";
 import { descarregarCamposPendentes } from "./useCamposCompartilhados";
 
 /** Data ISO (vinda do banco) formatada como "dd/mm/aaaa hh:mm", no fuso do navegador. */
@@ -9,8 +10,10 @@ function fmtData(iso: string): string {
   return new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 }
 
-export function SalvarFaturaBanner({ competencia, salvoEm, aoVivo = false }: { competencia: string; salvoEm: string | null; aoVivo?: boolean }) {
+export function SalvarFaturaBanner({ competencia, salvoEm, aoVivo = false, ccustosSalvos = null }: { competencia: string; salvoEm: string | null; aoVivo?: boolean; ccustosSalvos?: string[] | null }) {
   const router = useRouter();
+  // Salva só o centro de custo selecionado na tela (os demais seguem ao vivo). Sem seleção (nenhum centro de custo na tela), salva a competência inteira.
+  const selecionado = useSyncExternalStore(observarCcustoSelecionado, lerCcustoSelecionado, () => null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,7 +30,7 @@ export function SalvarFaturaBanner({ competencia, salvoEm, aoVivo = false }: { c
       const res = await fetch("/api/faturamento/salvar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ competencia }),
+        body: JSON.stringify({ competencia, ccustoCodigo: selecionado?.codigo ?? null }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -70,7 +73,7 @@ export function SalvarFaturaBanner({ competencia, salvoEm, aoVivo = false }: { c
     return (
       <div className="flex flex-wrap items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900">
         <span>
-          <strong>Você salvou esta fatura</strong> em {fmtData(salvoEm)} — os valores abaixo estão congelados desse jeito, só pra você, e não
+          <strong>{ccustosSalvos ? `Você salvou ${ccustosSalvos.length} centro(s) de custo desta fatura` : "Você salvou esta fatura"}</strong> em {fmtData(salvoEm)} — {ccustosSalvos ? "os centros de custo salvos estão congelados e os demais seguem ao vivo; os valores salvos estão congelados desse jeito," : "os valores abaixo estão congelados desse jeito,"} só pra você, e não
           mudam sozinhos se editar checkboxes de INSS/FGTS/Provisões, Gross Up ou PLR depois. Cada vez que salvar, os valores de % a deduzir,
           adiantamento e base das retenções também são gravados no banco junto com a versão. Se outro usuário também salvou essa competência,
           a versão dele é independente da sua — veja a timeline abaixo.
@@ -82,7 +85,7 @@ export function SalvarFaturaBanner({ competencia, salvoEm, aoVivo = false }: { c
             disabled={busy}
             className="rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
           >
-            {busy ? "Salvando…" : "Salvar de novo com os dados atuais"}
+            {busy ? "Salvando…" : selecionado ? "Salvar de novo este centro de custo" : "Salvar de novo com os dados atuais"}
           </button>
           <button
             type="button"
@@ -101,7 +104,7 @@ export function SalvarFaturaBanner({ competencia, salvoEm, aoVivo = false }: { c
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg border border-neutral-200 bg-white px-4 py-2.5 text-sm text-neutral-700">
       <span>
-        Mostrando o cálculo ao vivo desta competência. Salve a fatura para registrar os valores atuais no histórico.
+        Mostrando o cálculo ao vivo desta competência. Salve a fatura para registrar os valores atuais no histórico{selecionado ? <> — salva só o centro de custo <strong>{selecionado.nome}</strong></> : null}.
       </span>
       <button
         type="button"

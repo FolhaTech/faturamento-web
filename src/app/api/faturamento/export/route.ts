@@ -53,7 +53,7 @@ export async function GET(request: Request) {
   // Os avisos do cálculo ficam só na tela (painel "aviso(s) durante o cálculo") — não saem no PDF.
   // ?versao=: fatura salva por outra pessoa aberta na tela (ver VersaoDeOutroBanner) — o arquivo sai exatamente dela.
   const aoVivo = url.searchParams.get("aoVivo") === "1";
-  const { lines: allLines, previaTotalFaturaPorCcusto: previaCongelada } = await carregarEngineLines(
+  const { lines: allLines, previaTotalFaturaPorCcusto: previaCongelada, ccustosCongelados } = await carregarEngineLines(
     competencia,
     aoVivo ? null : usuario?.email ?? null,
     aoVivo ? null : url.searchParams.get("versao")?.trim() || null,
@@ -78,7 +78,7 @@ export async function GET(request: Request) {
     semFiltros && trocarTipoCompetencia(competencia, "folha", "previa")
       ? (casarPreviasComCcustos(
           resumos.map((r) => ({ ccustoCodigo: r.ccustoCodigo, matriculas: r.colaboradores.map((c) => c.matricula) })),
-          await resolverPreviaPorCcusto(competencia, usuario?.email ?? null, previaCongelada),
+          await resolverPreviaPorCcusto(competencia, usuario?.email ?? null, previaCongelada, ccustosCongelados),
         ).get(resumo.ccustoCodigo) ?? null)
       : null;
 

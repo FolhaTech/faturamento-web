@@ -88,6 +88,8 @@ export default async function FaturamentoPage({ searchParams }: { searchParams: 
   let resumos: ReturnType<typeof aggregateByCcusto> = [];
   let warnings: string[] = [];
   let faturaSalvaEm: string | null = null;
+  // Fatura salva só de alguns centros de custo: códigos deles (os demais seguem ao vivo) — ver SalvarFaturaBanner. null = competência inteira.
+  let ccustosSalvos: string[] | null = null;
   // Preenchido quando a tela mostra uma fatura salva por outra pessoa (?versao=) — ver VersaoDeOutroBanner.
   let versaoDe: { id: string; usuarioEmail: string; usuarioNome: string } | null = null;
   // Opções do filtro "Colaborador" — todo mundo com lançamento nessa competência, ANTES de
@@ -118,10 +120,12 @@ export default async function FaturamentoPage({ searchParams }: { searchParams: 
       previaTotalFaturaPorCcusto: previaCongelada,
       versaoDe: versaoAberta,
       campos: camposDaVersao,
+      ccustosCongelados,
     } = await carregarEngineLines(competenciaAtual, aoVivo ? null : usuarioEmail, aoVivo ? null : sp.versao?.trim() || null);
     versaoDe = versaoAberta;
     warnings = engineWarnings;
     faturaSalvaEm = salvoEm;
+    ccustosSalvos = ccustosCongelados;
 
     const porMatricula = new Map(engineLines.map((l) => [l.matricula, l.nome]));
     colaboradoresParaFiltro = [...porMatricula.entries()].map(([matricula, nome]) => ({ matricula, nome })).sort((a, b) => a.nome.localeCompare(b.nome));
@@ -130,7 +134,7 @@ export default async function FaturamentoPage({ searchParams }: { searchParams: 
     const lines = await filtrarLinesPorColaborador(engineLines, filtros);
     resumos = aggregateByCcusto(lines, competenciaAtual);
 
-    previaTotalFaturaPorCcusto = await resolverPreviaPorCcusto(competenciaAtual, usuarioEmail, previaCongelada);
+    previaTotalFaturaPorCcusto = await resolverPreviaPorCcusto(competenciaAtual, usuarioEmail, previaCongelada, ccustosCongelados);
     eventosExcluidos = await listEventosExcluidos(competenciaAtual);
     // % a deduzir, adiantamento e base das retenções digitados por qualquer usuário (compartilhados — ver useCamposCompartilhados).
     // Numa versão salva por outra pessoa (?versao=), os valores são os que foram guardados junto com ela (as versões de antes disso
@@ -291,7 +295,7 @@ export default async function FaturamentoPage({ searchParams }: { searchParams: 
               salvoEm={faturaSalvaEm}
             />
           ) : (
-            competenciaAtual && !(ultimaVersaoSalva && !aoVivo && !faturaSalvaEm && !versaoDe) && <SalvarFaturaBanner competencia={competenciaAtual} salvoEm={faturaSalvaEm} aoVivo={aoVivo} />
+            competenciaAtual && !(ultimaVersaoSalva && !aoVivo && !faturaSalvaEm && !versaoDe) && <SalvarFaturaBanner competencia={competenciaAtual} salvoEm={faturaSalvaEm} aoVivo={aoVivo} ccustosSalvos={ccustosSalvos} />
           )}
           {competenciaAtual && <FaturaTimeline competencia={competenciaAtual} usuarioEmail={usuarioEmail} versaoAberta={versaoDe?.id ?? null} />}
 

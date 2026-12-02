@@ -18,6 +18,8 @@ export interface FaturaSalva {
   previaTotalFaturaPorCcusto: PreviaTotalPorCcusto[];
   /** % a deduzir, adiantamento e base das retenções como estavam no momento de salvar (ver camposCompartilhados.ts). null = versão de antes de esses valores serem guardados junto. */
   campos: CamposCompartilhados | null;
+  /** Códigos dos centros de custo congelados nesta foto. null = a competência inteira; preenchido = só esses ficam congelados e os demais seguem ao vivo (ver carregarEngineLines). */
+  ccustos: string[] | null;
 }
 
 interface Row {
@@ -31,6 +33,7 @@ interface Row {
   descartada: boolean;
   previa_total_fatura: string;
   campos: string | null;
+  ccustos: string | null;
 }
 
 function toFaturaSalva(row: Row): FaturaSalva {
@@ -45,6 +48,7 @@ function toFaturaSalva(row: Row): FaturaSalva {
     descartada: row.descartada,
     previaTotalFaturaPorCcusto: JSON.parse(row.previa_total_fatura) as PreviaTotalPorCcusto[],
     campos: lerCamposSalvos(row.campos),
+    ccustos: row.ccustos ? (JSON.parse(row.ccustos) as string[]) : null,
   };
 }
 
@@ -88,8 +92,8 @@ export async function adotarFaturaSalva(competencia: string, id: string, usuario
   await ensureSchema();
   const novoId = randomUUID();
   const rows = await getDb()<Row[]>`
-    INSERT INTO faturas_salvas (id, competencia, usuario_email, usuario_nome, lines, warnings, salvo_em, descartada, previa_total_fatura, campos)
-    SELECT ${novoId}, competencia, ${usuario.email}, ${usuario.nome}, lines, warnings, now(), false, previa_total_fatura, campos
+    INSERT INTO faturas_salvas (id, competencia, usuario_email, usuario_nome, lines, warnings, salvo_em, descartada, previa_total_fatura, campos, ccustos)
+    SELECT ${novoId}, competencia, ${usuario.email}, ${usuario.nome}, lines, warnings, now(), false, previa_total_fatura, campos, ccustos
     FROM faturas_salvas
     WHERE id = ${id} AND competencia = ${competencia}
     RETURNING *
@@ -100,6 +104,8 @@ export async function adotarFaturaSalva(competencia: string, id: string, usuario
 /**
  * Salva uma NOVA foto da competência, atribuída a quem salvou — nunca sobrescreve uma foto já existente (nem a de outro usuário, nem uma anterior deste mesmo usuário): fica tudo na timeline (ver listTimelineFaturas).
  * `campos` = % a deduzir, adiantamento e base das retenções no momento de salvar; ficam guardados no banco junto com a versão.
+ * `ccustos` = salva SÓ esses centros de custo (`lines` e `previaTotalFaturaPorCcusto` já vêm só com eles): o resto da foto ativa anterior do
+ * usuário é preservado (centros de custo salvos antes continuam congelados) e o que nunca foi salvo segue ao vivo. null = a competência inteira.
  */
 export async function salvarFatura(
   competencia: string,
@@ -108,12 +114,26 @@ export async function salvarFatura(
   warnings: string[],
   previaTotalFaturaPorCcusto: PreviaTotalPorCcusto[],
   campos: CamposCompartilhados | null = null,
+  ccustos: string[] | null = null,
 ): Promise<FaturaSalva> {
   await ensureSchema();
   const id = randomUUID();
+  let linesFinais = lines;
+  let previaFinal = previaTotalFaturaPorCcusto;
+  let ccustosFinais = ccustos;
+  if (ccustos) {
+    const anterior = await getFaturaSalvaDoUsuario(competencia, usuario.email);
+    if (anterior) {
+      const novos = new Set(ccustos);
+      linesFinais = [...anterior.lines.filter((l) => !novos.has(l.ccustoCodigo)), ...lines];
+      previaFinal = [...anterior.previaTotalFaturaPorCcusto.filter((p) => !novos.has(p.ccustoCodigo)), ...previaTotalFaturaPorCcusto];
+      // Foto anterior da competência inteira continua inteira (só os centros de custo salvos agora são atualizados); parcial acumula.
+      ccustosFinais = anterior.ccustos ? [...new Set([...anterior.ccustos, ...ccustos])] : null;
+    }
+  }
   const rows = await getDb()<Row[]>`
-    INSERT INTO faturas_salvas (id, competencia, usuario_email, usuario_nome, lines, warnings, salvo_em, descartada, previa_total_fatura, campos)
-    VALUES (${id}, ${competencia}, ${usuario.email}, ${usuario.nome}, ${JSON.stringify(lines)}, ${JSON.stringify(warnings)}, now(), false, ${JSON.stringify(previaTotalFaturaPorCcusto)}, ${campos ? JSON.stringify(campos) : null})
+    INSERT INTO faturas_salvas (id, competencia, usuario_email, usuario_nome, lines, warnings, salvo_em, descartada, previa_total_fatura, campos, ccustos)
+    VALUES (${id}, ${competencia}, ${usuario.email}, ${usuario.nome}, ${JSON.stringify(linesFinais)}, ${JSON.stringify(warnings)}, now(), false, ${JSON.stringify(previaFinal)}, ${campos ? JSON.stringify(campos) : null}, ${ccustosFinais ? JSON.stringify(ccustosFinais) : null})
     RETURNING *
   `;
   return toFaturaSalva(rows[0]);

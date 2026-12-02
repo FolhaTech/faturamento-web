@@ -14,6 +14,9 @@ export const runtime = "nodejs";
  * congela o total já cobrado na Prévia correspondente QUE ESSE USUÁRIO VÊ (ver
  * calcularPreviaTotalFaturaPorCcusto) — o "complementar a cobrar" mostrado depois não muda mais
  * se a Prévia for editada/reenviada.
+ *
+ * `ccustoCodigo` (opcional): salva SÓ esse centro de custo — os demais da competência seguem ao vivo (ver salvarFatura/carregarEngineLines).
+ * Sem ele, congela a competência inteira.
  */
 export async function POST(request: Request) {
   const usuario = await getUsuarioAtual();
@@ -27,6 +30,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Informe a competência." }, { status: 400 });
   }
 
+  const ccustoCodigo = typeof body?.ccustoCodigo === "string" && body.ccustoCodigo.trim() !== "" ? body.ccustoCodigo : null;
+
   const movimentos = await listMovimentosByCompetencia(competencia);
   if (movimentos.length === 0) {
     return NextResponse.json({ error: `Nenhum lançamento encontrado para a competência ${competencia}.` }, { status: 404 });
@@ -38,7 +43,20 @@ export async function POST(request: Request) {
     // % a deduzir, adiantamento e base das retenções como estão agora no banco — ficam guardados junto com a versão.
     listCampos(competencia),
   ]);
-  const fatura = await salvarFatura(competencia, usuario, lines, warnings, previaTotalFaturaPorCcusto, campos);
+  if (ccustoCodigo && !lines.some((l) => l.ccustoCodigo === ccustoCodigo)) {
+    return NextResponse.json({ error: `O centro de custo ${ccustoCodigo} não tem lançamentos na competência ${competencia}.` }, { status: 404 });
+  }
+  const fatura = ccustoCodigo
+    ? await salvarFatura(
+        competencia,
+        usuario,
+        lines.filter((l) => l.ccustoCodigo === ccustoCodigo),
+        warnings,
+        previaTotalFaturaPorCcusto.filter((p) => p.ccustoCodigo === ccustoCodigo),
+        campos,
+        [ccustoCodigo],
+      )
+    : await salvarFatura(competencia, usuario, lines, warnings, previaTotalFaturaPorCcusto, campos);
 
   return NextResponse.json({ salvoEm: fatura.salvoEm });
 }
