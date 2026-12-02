@@ -232,7 +232,7 @@ function HistoricoReservas({ dados }: { dados: Historico }) {
                 <div><dt>Saldo anterior</dt><dd>{valor(abertura.saldo)}</dd></div>
                 <div><dt>Férias provisionadas no mês</dt><dd>{valor(provisionado)}</dd></div>
                 <div><dt>Férias abatidas no mês</dt><dd>{valor(abatido)}</dd></div>
-                <div><dt>Saldo para o próximo mês</dt><dd className="font-semibold">{valor(fechamento.saldo)}</dd></div>
+                <div><dt>Saldo para o próximo mês</dt><dd className="font-semibold">{valor(Math.max(0, abertura.saldo - abatido))}</dd></div>
               </dl>
             )}
             {creditos.map((credito, indice) => (
