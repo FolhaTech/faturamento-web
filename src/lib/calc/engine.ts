@@ -7,6 +7,7 @@ import { listTomadores } from "../repo/tomadores";
 import { normalizaTexto } from "../text";
 import type { Colaborador, Encargo, GrossUpOperacao, Movimento, TipoEvento, Tomador } from "../types";
 import { CODIGO_DESCONTO_SALDO_FERIAS, CODIGO_DESCONTO_SALDO_UM_TERCO, eventoDoDescontoSaldo } from "./descontoSaldoFerias";
+import { mesReserva } from "./reservasFaturadas";
 
 /**
  * Percentual de tributação padrão da Nota Fiscal (PIS 1,65% + COFINS 7,6% + ISS 2% + CSLL 1% +
@@ -312,6 +313,13 @@ export function calculateLine(mov: Movimento, ctx: EngineContext): CalculateResu
   // "Reembolso" nunca entra no faturamento, seja qual for o Tipo — regra vale pelo NOME do
   // evento, não pelo código/tipo cadastrado (ex.: "REEMBOLSO VALE REFEICAO", tipo P hoje).
   if (normalizaTexto(mov.evento).includes("REEMBOLSO")) {
+    return { line: zeroLine(mov, tomador, ccusto, "excluido", valorFace, tipo), warning: null };
+  }
+
+  // Colaborador em rescisão (demissão na competência ou antes) nunca paga PLR/Participação nos Lucros,
+  // nem quando o evento vem lançado na própria folha — vale pelo NOME do evento, como as demais exclusões.
+  const nomeEvento = normalizaTexto(mov.evento);
+  if ((/\bPLR\b/.test(nomeEvento) || nomeEvento.includes("LUCRO")) && emRescisaoNaCompetencia(colaborador.dataDemissao, mov.competencia)) {
     return { line: zeroLine(mov, tomador, ccusto, "excluido", valorFace, tipo), warning: null };
   }
 
@@ -644,6 +652,19 @@ function generateProvisaoRescisaoCharges(movimentos: Movimento[], ctx: EngineCon
   return out;
 }
 
+/**
+ * True se a data de demissão (AAAA-MM-DD ou DD/MM/AAAA, como vem da planilha Empregados em Excel) cai na competência
+ * ("MM/AAAA", com ou sem "(Folha)"/"(Prévia)") ou antes dela — o colaborador está em rescisão e não gera cobranças automáticas como a PLR.
+ */
+function emRescisaoNaCompetencia(dataDemissao: string | null | undefined, competencia: string): boolean {
+  const mesCompetencia = mesReserva(competencia);
+  if (!dataDemissao || mesCompetencia === null) return false;
+  const iso = /^(\d{4})-(\d{2})/.exec(dataDemissao);
+  const br = /^\d{2}\/(\d{2})\/(\d{4})/.exec(dataDemissao);
+  const mesDemissao = iso ? Number(iso[1]) * 12 + Number(iso[2]) - 1 : br ? Number(br[2]) * 12 + Number(br[1]) - 1 : null;
+  return mesDemissao !== null && mesDemissao <= mesCompetencia;
+}
+
 /** Código reservado (fora da faixa da folha real) pra linha de PLR. */
 const CODIGO_PLR_CELETISTA = 900020;
 
@@ -685,6 +706,7 @@ function generatePlrCharges(movimentos: Movimento[], ctx: EngineContext): Calcul
       const tomador = ctx.tomadoresPorCodigo.get(colaborador.codServico);
       if (!tomador || tomador.pendente) continue;
       if (tomador.fpas === 655) continue; // Temporário — só o regime Terceiro (FPAS 515) recebe PLR
+      if (emRescisaoNaCompetencia(colaborador.dataDemissao, competencia)) continue; // rescisão no mês (ou antes): não cobra PLR
       const jaLancado = jaLancadoPorColaborador.get(colaborador.matricula) ?? new Set<string>();
       if (jaLancado.has(normalizaTexto("PLR"))) continue; // já veio como lançamento real este mês
 
