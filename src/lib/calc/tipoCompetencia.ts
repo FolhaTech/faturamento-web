@@ -36,6 +36,14 @@ export function ordemCompetencia(competencia: string): number | null {
   return mes >= 1 && mes <= 12 ? Number(m[2]) * 100 + mes : null;
 }
 
+/** "11/2026 (Folha)" -> { base: "11/2026", tipo: "folha" }; sem sufixo (competência antiga) -> tipo null. */
+export function separarTipoCompetencia(competencia: string): { base: string; tipo: TipoCompetencia | null } {
+  for (const tipo of ["folha", "previa"] as const) {
+    if (competencia.endsWith(SUFIXOS[tipo])) return { base: competencia.slice(0, -SUFIXOS[tipo].length), tipo };
+  }
+  return { base: competencia, tipo: null };
+}
+
 /** true quando a competência é uma Prévia (termina com o sufixo "(Prévia)") — só nela o "% a deduzir do Total fatura" aparece na tela. */
 export function ehPrevia(competencia: string): boolean {
   return competencia.endsWith(SUFIXOS.previa);

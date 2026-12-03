@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getUsuarioAtual } from "@/lib/auth/sessao";
 import { aggregateByCcusto } from "@/lib/calc/aggregate";
-import { ordemCompetencia } from "@/lib/calc/tipoCompetencia";
+import { ordemCompetencia, separarTipoCompetencia } from "@/lib/calc/tipoCompetencia";
 import { carregarEngineLines, resolverPreviaPorCcusto, type PreviaTotalPorCcusto } from "@/lib/calc/faturaCompetencia";
 import { filtrarLinesPorColaborador, type FiltrosColaborador } from "@/lib/calc/filtroColaboradores";
 import { camposVazios, type CamposCompartilhados } from "@/lib/camposCompartilhados";
@@ -49,7 +49,17 @@ export default async function FaturamentoPage({ searchParams }: { searchParams: 
   // ver parseMovimentos.ts) não é uma competência de verdade: sem isso, virava um botão vazio
   // e sem link funcional no seletor abaixo.
   const competencias = (await listCompetencias()).filter((c) => c.trim() !== "");
-  const competenciaAtual = sp.competencia ?? competencias[0] ?? null;
+  // Seletor agrupado: uma linha por mês, com Folha e Prévia (e o "sem tipo" das competências antigas) separadas. Mês mais novo primeiro; Folha antes da Prévia.
+  const gruposMap = new Map<string, { competencia: string; tipo: "folha" | "previa" | null }[]>();
+  for (const c of competencias) {
+    const { base, tipo } = separarTipoCompetencia(c);
+    gruposMap.set(base, [...(gruposMap.get(base) ?? []), { competencia: c, tipo }]);
+  }
+  const rankTipo = (t: "folha" | "previa" | null) => (t === "folha" ? 0 : t === "previa" ? 1 : 2);
+  const gruposCompetencia = [...gruposMap]
+    .map(([base, itens]) => ({ base, itens: itens.sort((a, b) => rankTipo(a.tipo) - rankTipo(b.tipo)) }))
+    .sort((a, b) => (ordemCompetencia(b.base) ?? -1) - (ordemCompetencia(a.base) ?? -1) || b.base.localeCompare(a.base));
+  const competenciaAtual = sp.competencia ?? gruposCompetencia[0]?.itens[0]?.competencia ?? null;
   const codEmp = sp.codEmp ?? "";
   const descricaoCargo = sp.descricaoCargo ?? "";
   const descricaoDpto = sp.descricaoDpto ?? "";
@@ -238,22 +248,27 @@ export default async function FaturamentoPage({ searchParams }: { searchParams: 
         <>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium uppercase tracking-wide text-neutral-500">Competência:</span>
-            {competencias.map((c) => (
-              <Link
-                key={c}
-                href={filterHref({ competencia: c })}
-                title={minhasCompetenciasComFaturaSalva.has(c) ? "Você salvou uma fatura pra essa competência" : "Ainda não salva por você — mostra o cálculo ao vivo"}
-                className={`rounded-full px-3 py-1 text-sm ${
-                  c === competenciaAtual ? "bg-emerald-700 text-white" : "border border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50"
-                }`}
-              >
-                {c}
-                {minhasCompetenciasComFaturaSalva.has(c) && (
-                  <span className={`ml-1.5 text-[10px] uppercase tracking-wide ${c === competenciaAtual ? "text-emerald-200" : "text-emerald-600"}`}>
-                    salva
-                  </span>
-                )}
-              </Link>
+            {gruposCompetencia.map(({ base, itens }) => (
+              <div key={base} className="flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-neutral-50 px-2 py-1">
+                <span className="text-sm font-semibold text-neutral-800">{base}</span>
+                {itens.map(({ competencia: c, tipo }) => (
+                  <Link
+                    key={c}
+                    href={filterHref({ competencia: c })}
+                    title={minhasCompetenciasComFaturaSalva.has(c) ? "Você salvou uma fatura pra essa competência" : "Ainda não salva por você — mostra o cálculo ao vivo"}
+                    className={`rounded-full px-3 py-1 text-sm ${
+                      c === competenciaAtual ? "bg-emerald-700 text-white" : "border border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50"
+                    }`}
+                  >
+                    {tipo === "folha" ? "Folha" : tipo === "previa" ? "Prévia" : "Sem tipo"}
+                    {minhasCompetenciasComFaturaSalva.has(c) && (
+                      <span className={`ml-1.5 text-[10px] uppercase tracking-wide ${c === competenciaAtual ? "text-emerald-200" : "text-emerald-600"}`}>
+                        salva
+                      </span>
+                    )}
+                  </Link>
+                ))}
+              </div>
             ))}
             {soComFaturaSalva.map((c) => (
               <Link
