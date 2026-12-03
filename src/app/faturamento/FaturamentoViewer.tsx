@@ -933,6 +933,12 @@ function ColaboradoresTable({
                         <span title={vinculoPorMatricula.get(c.matricula)?.motivoDemissao ?? undefined} className="text-red-700">
                           {formatarDataBr(vinculoPorMatricula.get(c.matricula)?.dataDemissao)}
                         </span>
+                      ) : c.rubricas.some((r) => /RESCIS/.test(normalizaTexto(r.evento))) ? (
+                        // Sem data de demissão na planilha de empregados, mas a folha traz eventos de rescisão (ex.: "1/3 FERIAS PROPORCIONAIS RESCISAO"):
+                        // mostra que ele está em rescisão em vez de deixar a coluna vazia.
+                        <span title="Sem data de demissão na planilha Empregados em Excel — rescisão identificada pelos eventos da folha" className="text-red-700">
+                          Rescisão
+                        </span>
                       ) : (
                         <span className="text-neutral-300">—</span>
                       )}
