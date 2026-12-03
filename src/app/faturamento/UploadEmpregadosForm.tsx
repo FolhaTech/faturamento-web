@@ -11,6 +11,8 @@ interface Resumo {
   naoCadastrados: number;
   linhasIgnoradas: number;
   duplicadas: number;
+  /** Colaboradores que mudaram de Tomador (regime) neste envio — só no modo "cadastro". */
+  tomadoresTrocados?: { matricula: number; nome: string; de: number; para: number }[];
 }
 
 /**
@@ -77,7 +79,7 @@ export function UploadEmpregadosForm({ modo = "vinculos" }: { modo?: "vinculos" 
       <div>
         <h2 className="text-sm font-semibold text-neutral-900">{modo === "cadastro" ? "Importar planilha de empregados" : "Admissão e rescisão dos colaboradores"}</h2>
         {modo === "cadastro" ? <p className="mt-1 text-xs text-neutral-600">
-          Envie o arquivo <strong>Empregados em Excel</strong> (.xls ou .xlsx). O sistema inclui os novos empregados e <strong>sobrescreve</strong> os cadastros existentes pela matrícula: o que está na planilha substitui o que já estava no sistema, inclusive campos que ela traz em branco. Nome, situação, salário e admissão em branco são mantidos. Os vínculos de Tomador e Centro de Custo ficam no cadastro do sistema.
+          Envie o arquivo <strong>Empregados em Excel</strong> (.xls ou .xlsx). O sistema inclui os novos empregados e <strong>sobrescreve</strong> os cadastros existentes pela matrícula: o que está na planilha substitui o que já estava no sistema, inclusive campos que ela traz em branco. Nome, situação, salário e admissão em branco são mantidos. Quem a planilha põe em um Tomador de outro regime é trocado entre Terceiro e Temporário; qualquer outra diferença de Tomador e o Centro de Custo ficam como estão no cadastro do sistema.
         </p> : <p className="mt-1 text-xs text-neutral-500">
           Suba todo mês a planilha <strong>Empregados em Excel</strong> do sistema de folha. Ela atualiza a <strong>admissão</strong> e a <strong>rescisão</strong>{" "}
           (data e motivo) de cada colaborador já cadastrado, que passam a aparecer no detalhamento por colaborador do Faturamento e nos PDFs. Não altera Tomador,
@@ -109,6 +111,11 @@ export function UploadEmpregadosForm({ modo = "vinculos" }: { modo?: "vinculos" 
             {resumo.naPlanilha} empregado(s) na planilha — {resumo.criados !== undefined && `${resumo.criados} novo(s), `}{resumo.atualizados} atualizado(s), {resumo.semAlteracao} já estavam iguais
             {resumo.naoCadastrados > 0 ? `, ${resumo.naoCadastrados} sem cadastro no sistema (ignorados)` : ""}.
           </p>
+          {resumo.tomadoresTrocados && resumo.tomadoresTrocados.length > 0 && (
+            <p className="mt-1 text-xs">
+              {resumo.tomadoresTrocados.length} colaborador(es) trocaram de Tomador/regime: {resumo.tomadoresTrocados.map((t) => `${t.nome} (${t.de} → ${t.para})`).join("; ")}.
+            </p>
+          )}
           {(resumo.linhasIgnoradas > 0 || resumo.duplicadas > 0) && (
             <p className="mt-1 text-xs">
               {resumo.linhasIgnoradas > 0 ? `${resumo.linhasIgnoradas} linha(s) inválida(s) ignorada(s). ` : ""}

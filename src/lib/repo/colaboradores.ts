@@ -185,12 +185,35 @@ export async function salvarValoresRescisao(valores: Map<number, number>, matric
 /** Importa por matrícula em uma transação: o que o arquivo traz sobrescreve o cadastro (ver CAMPOS_NUNCA_LIMPAR em xlsx/parseEmpregados.ts); colunas que a planilha não tem são preservadas. */
 export async function importarColaboradoresEmLote(cadastros: ColaboradorInput[]) {
   await ensureSchema();
-  const entrada = JSON.stringify(cadastros);
   return getDb().begin(async (sql) => {
+    // O Tomador (Cód Serviço) do colaborador já cadastrado SÓ muda quando a planilha o põe num Tomador de OUTRO regime (FPAS diferente:
+    // Terceiro 515 <-> Temporário 655). Qualquer outra diferença de código (outro contrato do mesmo regime, cliente diferente, vazio)
+    // é ignorada — o Tomador e a descrição de serviço dele ficam como estão. Colaborador novo entra com o Tomador da planilha.
+    const antes = await sql<{ matricula: number; nome: string; cod_servico: number | null }[]>`
+      SELECT matricula, nome, cod_servico FROM colaboradores WHERE matricula = ANY(${cadastros.map((c) => c.matricula)}::int[])
+    `;
+    const fpasPorTomador = new Map((await sql<{ codigo: number; fpas: number }[]>`SELECT codigo, fpas FROM tomadores`).map((t) => [t.codigo, t.fpas]));
+    const codigoAntes = new Map(antes.map((a) => [a.matricula, a]));
+    const tomadoresTrocados: { matricula: number; nome: string; de: number; para: number }[] = [];
+    const cadastrosFinais = cadastros.map((c) => {
+      const anterior = codigoAntes.get(c.matricula);
+      if (!anterior) return c;
+      const novo = typeof c.dados.cod_servico === "number" ? c.dados.cod_servico : null;
+      const fpasAntes = anterior.cod_servico !== null ? fpasPorTomador.get(anterior.cod_servico) : undefined;
+      const fpasNovo = novo !== null ? fpasPorTomador.get(novo) : undefined;
+      if (novo !== null && anterior.cod_servico !== null && novo !== anterior.cod_servico && fpasAntes !== undefined && fpasNovo !== undefined && fpasAntes !== fpasNovo) {
+        tomadoresTrocados.push({ matricula: c.matricula, nome: anterior.nome, de: anterior.cod_servico, para: novo });
+        return c;
+      }
+      const { cod_servico: _codServico, descricao_servico: _descricaoServico, ...semTomador } = c.dados;
+      return { ...c, dados: semTomador };
+    });
+    const entrada = JSON.stringify(cadastrosFinais);
     const inseridos = await sql`
-      INSERT INTO colaboradores (matricula, nome, situacao, salario, admissao, data_demissao, dados)
+      INSERT INTO colaboradores (matricula, nome, situacao, salario, admissao, data_demissao, cod_servico, descricao_servico, dados)
       SELECT matricula, dados->>'nome', dados->>'situacao', COALESCE((dados->>'salario')::double precision, 0),
-        dados->>'admissao', dados->>'data_demissao', dados::text
+        dados->>'admissao', dados->>'data_demissao',
+        CASE WHEN dados->>'cod_servico' ~ '^[0-9]+$' THEN (dados->>'cod_servico')::int END, dados->>'descricao_servico', dados::text
       FROM jsonb_to_recordset(${entrada}::text::jsonb) AS entrada(matricula integer, dados jsonb)
       ORDER BY matricula
       ON CONFLICT (matricula) DO NOTHING
@@ -203,6 +226,8 @@ export async function importarColaboradoresEmLote(cadastros: ColaboradorInput[])
         salario = COALESCE((e.dados->>'salario')::double precision, c.salario),
         admissao = COALESCE(e.dados->>'admissao', c.admissao),
         data_demissao = CASE WHEN e.dados ? 'data_demissao' THEN e.dados->>'data_demissao' ELSE c.data_demissao END,
+        cod_servico = COALESCE(CASE WHEN e.dados->>'cod_servico' ~ '^[0-9]+$' THEN (e.dados->>'cod_servico')::int END, c.cod_servico),
+        descricao_servico = COALESCE(e.dados->>'descricao_servico', c.descricao_servico),
         dados = (c.dados::jsonb || e.dados)::text
       FROM jsonb_to_recordset(${entrada}::text::jsonb) AS e(matricula integer, dados jsonb)
       WHERE c.matricula = e.matricula AND (
@@ -211,11 +236,13 @@ export async function importarColaboradoresEmLote(cadastros: ColaboradorInput[])
         OR c.situacao IS DISTINCT FROM COALESCE(e.dados->>'situacao', c.situacao)
         OR c.salario IS DISTINCT FROM COALESCE((e.dados->>'salario')::double precision, c.salario)
         OR c.admissao IS DISTINCT FROM COALESCE(e.dados->>'admissao', c.admissao)
+        OR c.cod_servico IS DISTINCT FROM COALESCE(CASE WHEN e.dados->>'cod_servico' ~ '^[0-9]+$' THEN (e.dados->>'cod_servico')::int END, c.cod_servico)
+        OR c.descricao_servico IS DISTINCT FROM COALESCE(e.dados->>'descricao_servico', c.descricao_servico)
         OR (e.dados ? 'data_demissao' AND c.data_demissao IS DISTINCT FROM e.dados->>'data_demissao')
       )
       RETURNING c.matricula
     `;
-    return { criados: inseridos.length, atualizados: atualizados.length, semAlteracao: cadastros.length - inseridos.length - atualizados.length };
+    return { criados: inseridos.length, atualizados: atualizados.length, semAlteracao: cadastros.length - inseridos.length - atualizados.length, tomadoresTrocados };
   });
 }
 

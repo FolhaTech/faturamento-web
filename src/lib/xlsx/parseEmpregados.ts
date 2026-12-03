@@ -76,13 +76,14 @@ export async function parseEmpregadosFile(buffer: Buffer): Promise<ResultadoPars
   return parseVinculosDaAba(await lerAbaEmpregados(buffer));
 }
 
-const CAMPOS_FATURAMENTO = new Set(["cod_servico", "descricao_servico", "cod_ccusto", "descricao_ccusto"]);
+/** Centro de Custo continua sendo o do sistema (um centro de custo genérico é reaproveitado por várias empresas). O Tomador (Cód Serviço) vem da planilha: é ele que muda o regime — Terceiro (FPAS 515) ou Temporário (FPAS 655). */
+const CAMPOS_FATURAMENTO = new Set(["cod_ccusto", "descricao_ccusto"]);
 /**
  * A planilha é a fonte da verdade no envio de empregados: toda coluna que ela traz sobrescreve o cadastro, inclusive célula vazia
  * (apaga o valor antigo). Só estes campos nunca são apagados por uma célula vazia — o cadastro depende deles (identificação, situação,
  * salário e admissão) e uma linha em branco deles é mais provável de ser erro de exportação do que uma mudança.
  */
-const CAMPOS_NUNCA_LIMPAR = new Set(["cod_emp", "cod_epr", "nome", "situacao", "salario", "admissao", "tipo_empregado"]);
+const CAMPOS_NUNCA_LIMPAR = new Set(["cod_emp", "cod_epr", "nome", "situacao", "salario", "admissao", "tipo_empregado", "cod_servico", "descricao_servico"]);
 
 export async function parseCadastrosEmpregadosFile(buffer: Buffer) {
   const sheet = await lerAbaEmpregados(buffer);
@@ -119,6 +120,12 @@ export async function parseCadastrosEmpregadosFile(buffer: Buffer) {
       const valor = campo.tipo === "number" ? asNumber(celula)
         : campo.tipo === "date" && !["cidade_nascimento", "pais_nascimento", "motivo_demissao"].includes(campo.key)
           ? asDateString(celula) : asString(celula);
+      if (campo.key === "cod_servico") {
+        // Cód Serviço é número inteiro (código do Tomador); texto que não seja número não troca o Tomador de ninguém.
+        const codigo = Number(String(valor).trim());
+        if (Number.isInteger(codigo) && codigo > 0) dados[campo.key] = codigo;
+        continue;
+      }
       if (valor !== null) dados[campo.key] = valor;
     }
     if (porMatricula.has(matricula)) duplicadas++;
