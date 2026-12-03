@@ -167,8 +167,16 @@ export async function buildContext(movimentos: Movimento[]): Promise<EngineConte
   return { encargosPorCodigo, colaboradoresPorMatricula, tomadoresPorCodigo, plrCeletista };
 }
 
+/** Centro de custo gravado num lançamento, ou null quando ele é de antes de isso ser guardado (aí vale o do cadastro). */
+function ccustoDoMovimento(m: Pick<Movimento, "codCcusto" | "descricaoCcusto">): { codigo: string; nome: string } | null {
+  if (!m.codCcusto) return null;
+  return { codigo: m.codCcusto, nome: m.descricaoCcusto || m.codCcusto };
+}
+
 /** Lê o centro de custo do colaborador (dados.cod_ccusto/descricao_ccusto); cai no sentinela "Sem centro de custo" quando não cadastrado. */
-function getCcusto(colaborador: Colaborador): { codigo: string; nome: string } {
+function getCcusto(colaborador: Colaborador, doLancamento?: { codigo: string; nome: string } | null): { codigo: string; nome: string } {
+  // Centro de custo gravado no lançamento (no upload da Folha/Prévia) vale mais que o do cadastro: subir outra competência não muda as já subidas.
+  if (doLancamento) return doLancamento;
   const codigo = colaborador.dados.cod_ccusto;
   const nome = colaborador.dados.descricao_ccusto;
   if (codigo === null || codigo === undefined || String(codigo).trim() === "") return CCUSTO_SEM_CADASTRO;
@@ -291,7 +299,7 @@ export function calculateLine(mov: Movimento, ctx: EngineContext): CalculateResu
       warning: `Tomador cód. ${colaborador.codServico} (${tomador.nome}) está com cadastro pendente — falta completar FPAS e Taxa Adm em Tomadores. Lançamento "${mov.evento}" do colaborador ${mov.matricula} ignorado até lá.`,
     };
   }
-  const ccusto = getCcusto(colaborador);
+  const ccusto = getCcusto(colaborador, ccustoDoMovimento(mov));
 
   if (mov.codigo === CODIGO_DESCONTO_SALDO_FERIAS || mov.codigo === CODIGO_DESCONTO_SALDO_UM_TERCO) {
     const base = mov.valor;
@@ -462,9 +470,14 @@ async function generateComplementaryCharges(movimentos: Movimento[], ctx: Engine
   for (const competencia of competencias) {
     const jaLancadoPorColaborador = new Map<number, Set<string>>();
     const matriculasDoMes = new Set<number>();
+    const ccustoDoMes = new Map<number, { codigo: string; nome: string }>();
     for (const m of movimentos) {
       if (m.competencia !== competencia) continue;
       matriculasDoMes.add(m.matricula);
+      if (!ccustoDoMes.has(m.matricula)) {
+        const c = ccustoDoMovimento(m);
+        if (c) ccustoDoMes.set(m.matricula, c);
+      }
       const set = jaLancadoPorColaborador.get(m.matricula) ?? new Set<string>();
       set.add(normalizaTexto(m.evento));
       jaLancadoPorColaborador.set(m.matricula, set);
@@ -478,7 +491,7 @@ async function generateComplementaryCharges(movimentos: Movimento[], ctx: Engine
       if (colaborador.codServico == null) continue;
       const tomador = ctx.tomadoresPorCodigo.get(colaborador.codServico);
       if (!tomador || tomador.pendente) continue;
-      const ccusto = getCcusto(colaborador);
+      const ccusto = getCcusto(colaborador, ccustoDoMes.get(colaborador.matricula));
       const jaLancado = jaLancadoPorColaborador.get(colaborador.matricula) ?? new Set<string>();
 
       for (const item of fixas) {
@@ -575,9 +588,14 @@ function generateProvisaoRescisaoCharges(movimentos: Movimento[], ctx: EngineCon
   for (const competencia of competencias) {
     const jaLancadoPorColaborador = new Map<number, Set<string>>();
     const matriculasDoMes = new Set<number>();
+    const ccustoDoMes = new Map<number, { codigo: string; nome: string }>();
     for (const m of movimentos) {
       if (m.competencia !== competencia) continue;
       matriculasDoMes.add(m.matricula);
+      if (!ccustoDoMes.has(m.matricula)) {
+        const c = ccustoDoMovimento(m);
+        if (c) ccustoDoMes.set(m.matricula, c);
+      }
       const set = jaLancadoPorColaborador.get(m.matricula) ?? new Set<string>();
       set.add(normalizaTexto(m.evento));
       jaLancadoPorColaborador.set(m.matricula, set);
@@ -592,7 +610,7 @@ function generateProvisaoRescisaoCharges(movimentos: Movimento[], ctx: EngineCon
       const tomador = ctx.tomadoresPorCodigo.get(colaborador.codServico);
       if (!tomador || tomador.pendente) continue;
       if (tomador.fpas === 655) continue; // Temporário — só o regime Terceiro (FPAS 515) recebe essa provisão
-      const ccusto = getCcusto(colaborador);
+      const ccusto = getCcusto(colaborador, ccustoDoMes.get(colaborador.matricula));
       const jaLancado = jaLancadoPorColaborador.get(colaborador.matricula) ?? new Set<string>();
 
       const avisoPrevio = colaborador.salario * 0.0833;
@@ -689,9 +707,14 @@ function generatePlrCharges(movimentos: Movimento[], ctx: EngineContext): Calcul
   for (const competencia of competencias) {
     const jaLancadoPorColaborador = new Map<number, Set<string>>();
     const matriculasDoMes = new Set<number>();
+    const ccustoDoMes = new Map<number, { codigo: string; nome: string }>();
     for (const m of movimentos) {
       if (m.competencia !== competencia) continue;
       matriculasDoMes.add(m.matricula);
+      if (!ccustoDoMes.has(m.matricula)) {
+        const c = ccustoDoMovimento(m);
+        if (c) ccustoDoMes.set(m.matricula, c);
+      }
       const set = jaLancadoPorColaborador.get(m.matricula) ?? new Set<string>();
       set.add(normalizaTexto(m.evento));
       jaLancadoPorColaborador.set(m.matricula, set);
@@ -710,7 +733,7 @@ function generatePlrCharges(movimentos: Movimento[], ctx: EngineContext): Calcul
       const jaLancado = jaLancadoPorColaborador.get(colaborador.matricula) ?? new Set<string>();
       if (jaLancado.has(normalizaTexto("PLR"))) continue; // já veio como lançamento real este mês
 
-      const ccusto = getCcusto(colaborador);
+      const ccusto = getCcusto(colaborador, ccustoDoMes.get(colaborador.matricula));
       const base = ctx.plrCeletista;
       const taxaAdmValor = base * tomador.taxaAdm;
       const fatura = base + taxaAdmValor;

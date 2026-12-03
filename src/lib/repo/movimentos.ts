@@ -16,6 +16,8 @@ interface Row {
   forma: string | null;
   abatimento_ferias: number;
   abatimento_saldo_tipo: string | null;
+  cod_ccusto: string | null;
+  descricao_ccusto: string | null;
 }
 
 function toMovimento(row: Row): Movimento {
@@ -32,6 +34,8 @@ function toMovimento(row: Row): Movimento {
     forma: row.forma,
     abatimentoFerias: row.abatimento_ferias,
     abatimentoSaldoTipo: row.abatimento_saldo_tipo as TipoSaldoFerias | null,
+    codCcusto: row.cod_ccusto,
+    descricaoCcusto: row.descricao_ccusto,
   };
 }
 
@@ -103,6 +107,9 @@ export interface MovimentoInput {
   abatimentoFerias?: number;
   /** Ver Movimento.abatimentoSaldoTipo. Ausente/null = nenhum abatimento. */
   abatimentoSaldoTipo?: TipoSaldoFerias | null;
+  /** Ver Movimento.codCcusto — centro de custo do colaborador no momento do upload. */
+  codCcusto?: string | null;
+  descricaoCcusto?: string | null;
 }
 
 /**
@@ -180,6 +187,8 @@ export async function replaceMovimentosPorCompetencia(linhas: MovimentoInput[]):
             forma: l.forma,
             abatimento_ferias: l.abatimentoFerias ?? 0,
             abatimento_saldo_tipo: l.abatimentoSaldoTipo ?? null,
+            cod_ccusto: l.codCcusto ?? null,
+            descricao_ccusto: l.descricaoCcusto ?? null,
           })),
           "id",
           "codigo",
@@ -193,6 +202,8 @@ export async function replaceMovimentosPorCompetencia(linhas: MovimentoInput[]):
           "forma",
           "abatimento_ferias",
           "abatimento_saldo_tipo",
+          "cod_ccusto",
+          "descricao_ccusto",
         )}
       `;
     }

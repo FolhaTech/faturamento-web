@@ -104,6 +104,9 @@ CREATE INDEX IF NOT EXISTS idx_movimentos_matricula ON movimentos(matricula);
 -- consumido em uploads futuros nem depender da classificação atual do código em Encargos.
 ALTER TABLE movimentos ADD COLUMN IF NOT EXISTS abatimento_ferias DOUBLE PRECISION NOT NULL DEFAULT 0;
 ALTER TABLE movimentos ADD COLUMN IF NOT EXISTS abatimento_saldo_tipo TEXT;
+-- Centro de custo do colaborador gravado no upload (cada Folha/Prévia guarda o seu) — ver engine.ts getCcusto.
+ALTER TABLE movimentos ADD COLUMN IF NOT EXISTS cod_ccusto TEXT;
+ALTER TABLE movimentos ADD COLUMN IF NOT EXISTS descricao_ccusto TEXT;
 
 -- Configurações globais simples (chave/valor), editáveis na tela de Faturamento — ex.:
 -- valor de PLR por colaborador celetista, aplicado automaticamente todo mês (ver

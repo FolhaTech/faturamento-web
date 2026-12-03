@@ -299,7 +299,14 @@ export async function POST(request: Request) {
 
   // Precisa rodar ANTES de substituir os lançamentos: devolve ao saldo o que um upload anterior
   // dessa(s) competência(s) já tinha abatido, antes de calcular o abatimento em cima do arquivo novo.
-  const linhasComAbatimento = await aplicarAbatimentoFerias(linhas);
+  // Cada lançamento guarda o centro de custo que o colaborador tem AGORA (já com as correções deste arquivo): subir outra competência (ex.: a Prévia
+  // de 12 depois da Folha de 11) pode mudar o cadastro do colaborador, mas não o centro de custo das competências já subidas.
+  const linhasComCcusto = linhas.map((l) => {
+    const dados = colaboradoresDoArquivo.get(l.matricula)?.dados;
+    const codigo = dados?.cod_ccusto != null && String(dados.cod_ccusto).trim() !== "" ? String(dados.cod_ccusto) : null;
+    return codigo ? { ...l, codCcusto: codigo, descricaoCcusto: dados?.descricao_ccusto ? String(dados.descricao_ccusto) : codigo } : l;
+  });
+  const linhasComAbatimento = await aplicarAbatimentoFerias(linhasComCcusto);
 
   await replaceMovimentosPorCompetencia(linhasComAbatimento);
 

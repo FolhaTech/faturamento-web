@@ -61,6 +61,9 @@ export interface Movimento {
   abatimentoFerias?: number;
   /** De qual saldo veio o abatimento acima — congelado junto, não deriva da classificação atual do código. Opcional: ausente = nenhum abatimento. */
   abatimentoSaldoTipo?: TipoSaldoFerias | null;
+  /** Centro de custo do colaborador no momento do upload desta competência — congelado, pra subir outra Folha/Prévia não mudar esta. Ausente/null = lançamento antigo (vale o do cadastro). */
+  codCcusto?: string | null;
+  descricaoCcusto?: string | null;
 }
 
 /** Valor de cada campo do formulário de Colaborador (ver colaboradorFields.ts). */
