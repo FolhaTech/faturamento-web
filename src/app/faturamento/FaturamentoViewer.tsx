@@ -137,12 +137,12 @@ export function FaturamentoViewer({
     [resumo, percentuaisTexto, adiantamentosTexto, percentualFatura],
   );
   /** Parâmetros do link de PDF com as deduções (só as dos colaboradores pedidos; todos quando `somente` é omitido). */
-  function paramsDeducoes(somente?: number): string {
+  function paramsDeducoes(somente?: number | Set<number>): string {
     const partes: string[] = [];
     const percentuais = new Map<number, number>();
     const adiantamentos = new Map<number, number>();
     for (const [matricula, d] of deducoesDoCcusto) {
-      if (somente !== undefined && matricula !== somente) continue;
+      if (somente !== undefined && (typeof somente === "number" ? matricula !== somente : !somente.has(matricula))) continue;
       if (d.percentual !== null) percentuais.set(matricula, d.percentual);
       if (d.adiantamento > 0) adiantamentos.set(matricula, d.adiantamento);
     }
@@ -161,6 +161,20 @@ export function FaturamentoViewer({
     params.set("colaborador", String(matricula));
     params.set("formato", formato);
     const deducoes = paramsDeducoes(matricula);
+    return `/api/faturamento/export?${params.toString()}${deducoes ? `&${deducoes}` : ""}`;
+  }
+
+  /** Link de UM PDF só com os colaboradores selecionados (uma página individual por colaborador), com as deduções digitadas deles. */
+  function hrefExportSelecionados(matriculas: number[]): string {
+    const params = new URLSearchParams(filtrosQuery ?? "");
+    params.delete("colaborador");
+    if (resumo) {
+      params.set("competencia", resumo.competencia);
+      params.set("ccusto", resumo.ccustoCodigo);
+    }
+    params.set("colaboradores", matriculas.join(","));
+    params.set("formato", "pdf");
+    const deducoes = paramsDeducoes(new Set(matriculas));
     return `/api/faturamento/export?${params.toString()}${deducoes ? `&${deducoes}` : ""}`;
   }
 
@@ -367,6 +381,7 @@ export function FaturamentoViewer({
             adiantamentosTexto={adiantamentosTexto}
             onAdiantamentoChange={setAdiantamentoColaborador}
             hrefExportColaborador={hrefExportColaborador}
+            hrefExportSelecionados={hrefExportSelecionados}
             competencia={resumo.competencia}
             codServicoPorMatricula={codServicoPorMatricula}
             vinculoPorMatricula={vinculoPorMatricula}
@@ -839,6 +854,7 @@ function ColaboradoresTable({
   adiantamentosTexto,
   onAdiantamentoChange,
   hrefExportColaborador,
+  hrefExportSelecionados,
   competencia,
   codServicoPorMatricula,
   vinculoPorMatricula,
@@ -862,6 +878,8 @@ function ColaboradoresTable({
   onAdiantamentoChange: (matricula: number, novo: string) => void;
   /** Link do relatório individual de um colaborador (botões PDF / Word / Excel da linha dele). */
   hrefExportColaborador: (matricula: number, formato: FormatoExport) => string;
+  /** Link do PDF único com os colaboradores selecionados na tabela. */
+  hrefExportSelecionados: (matriculas: number[]) => string;
   /** Competência mostrada — pra qual os botões de Prov. Férias / Prov. 13º lançam o desconto. */
   competencia: string;
   /** Tomador atual de cada colaborador + Tomadores disponíveis — alimentam o seletor de regime (ver RegimeColaborador). */
@@ -876,14 +894,46 @@ function ColaboradoresTable({
   busyExclusao: boolean;
 }) {
   const [expandida, setExpandida] = useState<number | null>(null);
+  // Colaboradores marcados pra sair num PDF único (só os que estão na tabela agora — mudar de filtro/competência descarta os que sumiram).
+  const [selecionadas, setSelecionadas] = useState<Set<number>>(new Set());
+  const matriculasNaTabela = colaboradores.map((c) => c.matricula);
+  const selecionadasVisiveis = matriculasNaTabela.filter((m) => selecionadas.has(m));
+  const todasSelecionadas = matriculasNaTabela.length > 0 && selecionadasVisiveis.length === matriculasNaTabela.length;
+  const alternar = (matricula: number) =>
+    setSelecionadas((atual) => {
+      const novo = new Set(atual);
+      if (novo.has(matricula)) novo.delete(matricula);
+      else novo.add(matricula);
+      return novo;
+    });
 
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="px-1 text-sm font-semibold text-neutral-700">Detalhamento por colaborador — clique numa linha pra ver o detalhamento por evento dele</h3>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+        <h3 className="text-sm font-semibold text-neutral-700">Detalhamento por colaborador — clique numa linha pra ver o detalhamento por evento dele</h3>
+        <div className="flex items-center gap-3">
+          <label className="flex items-center gap-1.5 text-xs text-neutral-700">
+            <input type="checkbox" checked={todasSelecionadas} onChange={() => setSelecionadas(todasSelecionadas ? new Set() : new Set(matriculasNaTabela))} />
+            Selecionar todos
+          </label>
+          {selecionadasVisiveis.length > 0 ? (
+            <a
+              href={hrefExportSelecionados(selecionadasVisiveis)}
+              title="Um único PDF, com uma página por colaborador selecionado"
+              className="rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800"
+            >
+              Exportar PDF dos selecionados ({selecionadasVisiveis.length})
+            </a>
+          ) : (
+            <span className="rounded-md bg-neutral-200 px-3 py-1.5 text-xs font-medium text-neutral-500">Exportar PDF dos selecionados (0)</span>
+          )}
+        </div>
+      </div>
       <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
         <table className="w-full min-w-[1620px] text-sm">
           <thead className="bg-neutral-50 text-xs uppercase tracking-wide text-neutral-500">
             <tr>
+              <Th>{""}</Th>
               <Th>Matrícula</Th>
               <Th>Nome</Th>
               <Th>CC</Th>
@@ -919,6 +969,9 @@ function ColaboradoresTable({
                     className="cursor-pointer hover:bg-neutral-50"
                     aria-expanded={aberta}
                   >
+                    <Td onClick={(e) => e.stopPropagation()}>
+                      <input type="checkbox" checked={selecionadas.has(c.matricula)} onChange={() => alternar(c.matricula)} aria-label={`Selecionar ${c.nome}`} />
+                    </Td>
                     <Td mono>{c.matricula}</Td>
                     <Td>
                       <span className="mr-1 inline-block w-3 text-neutral-400">{aberta ? "▾" : "▸"}</span>
@@ -1002,7 +1055,7 @@ function ColaboradoresTable({
                   </tr>
                   {aberta && (
                     <tr>
-                      <td colSpan={15} className="bg-neutral-50 p-3">
+                      <td colSpan={16} className="bg-neutral-50 p-3">
                         <div className="flex flex-col gap-3">
                           <RegimeColaborador matricula={c.matricula} codServicoAtual={codServicoPorMatricula.get(c.matricula) ?? null} tomadores={tomadoresOpcoes} />
                           <DescontoProvisaoColaborador key={competencia} matricula={c.matricula} competencia={competencia} admissao={vinculoPorMatricula.get(c.matricula)?.admissao} dataDemissao={vinculoPorMatricula.get(c.matricula)?.dataDemissao} />

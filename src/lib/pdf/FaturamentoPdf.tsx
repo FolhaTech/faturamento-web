@@ -453,7 +453,19 @@ function ColaboradoresSection({
   );
 }
 
-export function FaturamentoPdf({
+interface PropsPagina {
+  resumo: CcustoResumo;
+  regimeLabel?: string | null;
+  ccPorMatricula: Map<number, string | null>;
+  deducoesCobranca?: Map<number, DeducaoColaborador>;
+  colaboradorLabel?: string | null;
+  baseRetencoesInformada?: number | null;
+  issPercentual?: number | null;
+  vinculoPorMatricula?: Map<number, VinculoPdf>;
+  previa?: PreviaParaComparar | null;
+}
+
+function PaginaFaturamento({
   resumo,
   regimeLabel = null,
   ccPorMatricula,
@@ -463,31 +475,12 @@ export function FaturamentoPdf({
   issPercentual = null,
   vinculoPorMatricula = new Map<number, VinculoPdf>(),
   previa = null,
-}: {
-  resumo: CcustoResumo;
-  /** "Terceiro (CLT)" ou "Temporário" quando o export foi filtrado por regime (ver /api/faturamento/export) — null pra fatura sem esse filtro (mistura os dois regimes). */
-  regimeLabel?: string | null;
-  /** CC (não obrigatório) de cada colaborador — ver ColaboradoresSection. */
-  ccPorMatricula: Map<number, string | null>;
-  /** Dedução de cada colaborador (percentual da Nota Fiscal e/ou adiantamento em reais, campos na tela de Faturamento) — vazio = sem as colunas e linhas de cobrança. */
-  deducoesCobranca?: Map<number, DeducaoColaborador>;
-  /** "NOME (matrícula)" quando o PDF é individual (um colaborador só) — aparece no cabeçalho; null = relatório do centro de custo. */
-  colaboradorLabel?: string | null;
-  /** Base das retenções (R$) digitada à mão no card do centro de custo — null = a calculada (valor a cobrar ou Total fatura). */
-  baseRetencoesInformada?: number | null;
-  /** Percentual do ISS (em %) digitado à mão no card do centro de custo — null = o padrão (2%). Entra no total das retenções e no líquido. */
-  issPercentual?: number | null;
-  /** Admissão e rescisão de cada colaborador (planilha mensal Empregados em Excel) — colunas da tabela e, no PDF individual, o cabeçalho. */
-  vinculoPorMatricula?: Map<number, VinculoPdf>;
-  /** Prévia do mesmo mês desse centro de custo (só no relatório da Folha inteira, sem filtros) — null = sem a comparação. */
-  previa?: PreviaParaComparar | null;
-}) {
+}: PropsPagina) {
   // PDF individual: um colaborador só no resumo — mostra a admissão e a rescisão dele no cabeçalho.
   const vinculoIndividual = colaboradorLabel && resumo.colaboradores.length === 1 ? (vinculoPorMatricula.get(resumo.colaboradores[0].matricula) ?? null) : null;
   const geradoEm = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date());
 
   return (
-    <Document title={`Faturamento - ${resumo.ccustoNome}${regimeLabel ? ` - ${regimeLabel}` : ""} - ${resumo.competencia}`}>
       <Page size="A4" orientation="landscape" style={styles.page}>
         <View style={styles.header}>
           <View>
@@ -522,6 +515,25 @@ export function FaturamentoPdf({
 
         <Footer resumo={resumo} regimeLabel={regimeLabel} />
       </Page>
+  );
+}
+
+export function FaturamentoPdf(props: PropsPagina) {
+  const { resumo, regimeLabel } = props;
+  return (
+    <Document title={`Faturamento - ${resumo.ccustoNome}${regimeLabel ? ` - ${regimeLabel}` : ""} - ${resumo.competencia}`}>
+      <PaginaFaturamento {...props} />
+    </Document>
+  );
+}
+
+/** Vários relatórios individuais (um por colaborador, uma página cada) num único PDF — seleção de colaboradores na tela de Faturamento. */
+export function FaturamentoPdfVarios({ titulo, paginas }: { titulo: string; paginas: PropsPagina[] }) {
+  return (
+    <Document title={titulo}>
+      {paginas.map((p, i) => (
+        <PaginaFaturamento key={i} {...p} />
+      ))}
     </Document>
   );
 }

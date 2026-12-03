@@ -11,7 +11,7 @@ import { gerarExcel } from "@/lib/export/excel";
 import { montarRelatorio } from "@/lib/export/relatorio";
 import { gerarWord } from "@/lib/export/word";
 import { adiantamentoAtivo, juntarDeducoes, lerAdiantamentosSerializados, lerPercentual, lerPercentuaisSerializados } from "@/lib/percentualCobranca";
-import { FaturamentoPdf } from "@/lib/pdf/FaturamentoPdf";
+import { FaturamentoPdf, FaturamentoPdfVarios } from "@/lib/pdf/FaturamentoPdf";
 import { getColaboradoresPorMatriculas } from "@/lib/repo/colaboradores";
 
 export const runtime = "nodejs";
@@ -60,6 +60,54 @@ export async function GET(request: Request) {
   );
   if (allLines.length === 0) {
     return NextResponse.json({ error: `Nenhum lançamento encontrado para a competência ${competencia}.` }, { status: 404 });
+  }
+
+  // Vários colaboradores num PDF só (?colaboradores=1,2,3, seleção na tela): uma página individual por colaborador, na ordem recebida.
+  const matriculasSelecionadas = [
+    ...new Set(
+      (url.searchParams.get("colaboradores") ?? "")
+        .split(",")
+        .map((m) => Number(m.trim()))
+        .filter((m) => Number.isInteger(m) && m > 0),
+    ),
+  ];
+  if (matriculasSelecionadas.length > 0) {
+    const cadastros = await getColaboradoresPorMatriculas(matriculasSelecionadas);
+    const ccPorMatricula = new Map([...cadastros].map(([matricula, c]) => [matricula, c.cc]));
+    const vinculoPorMatricula = new Map(
+      [...cadastros].map(([matricula, c]) => [
+        matricula,
+        { admissao: c.admissao, dataDemissao: c.dataDemissao, motivoDemissao: c.dados.motivo_demissao ? String(c.dados.motivo_demissao) : null },
+      ]),
+    );
+    const regimeSel = fpas === 515 ? "Terceiro (CLT)" : fpas === 655 ? "Temporário" : null;
+    const paginas = [];
+    for (const matricula of matriculasSelecionadas) {
+      const linhasDele = await filtrarLinesPorColaborador(allLines, { codEmp, descricaoCargo, descricaoDpto, fpas, colaborador: String(matricula) });
+      const resumoDele = aggregateByCcusto(linhasDele, competencia).find((r) => r.ccustoCodigo === ccustoCodigo);
+      const ele = resumoDele?.colaboradores[0];
+      if (!resumoDele || !ele) continue;
+      paginas.push({
+        resumo: resumoDele,
+        regimeLabel: regimeSel,
+        ccPorMatricula,
+        deducoesCobranca,
+        colaboradorLabel: `${ele.nome} (${ele.matricula})`,
+        vinculoPorMatricula,
+        baseRetencoesInformada: null,
+        issPercentual,
+        previa: null,
+      });
+    }
+    if (paginas.length === 0) return NextResponse.json({ error: "Nenhum dos colaboradores selecionados tem lançamento nesse centro de custo." }, { status: 404 });
+    const titulo = `Faturamento - ${paginas[0].resumo.ccustoNome} - ${competencia} - ${paginas.length} colaboradores`;
+    const pdf = await renderToBuffer(createElement(FaturamentoPdfVarios, { titulo, paginas }) as Parameters<typeof renderToBuffer>[0]);
+    return new NextResponse(pdf as unknown as BodyInit, {
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename="${`Faturamento-${paginas[0].resumo.ccustoNome}-${competencia.replace("/", "-")}-${paginas.length}-colaboradores.pdf`.replace(/[^a-zA-Z0-9._-]+/g, "_")}"`,
+      },
+    });
   }
 
   const lines = await filtrarLinesPorColaborador(allLines, { codEmp, descricaoCargo, descricaoDpto, fpas, colaborador });
