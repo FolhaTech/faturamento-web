@@ -31,17 +31,6 @@ import { UnificarCentrosDeCusto } from "./UnificarCentrosDeCusto";
 import { formatarDataBr } from "@/lib/dataBr";
 
 const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
-/**
- * Valor das verbas rescisórias de um colaborador na competência: soma da Despesa (valor + encargos, a mesma base da coluna Despesa) das
- * rubricas cobradas de rescisão — férias proporcionais, 1/3 de férias, 13º, saldo de salário e aviso prévio. Descontos e eventos
- * fora da fatura (líquido de rescisão, FGTS/INSS de rescisão, aviso prévio reavido…) não entram.
- */
-function valorRescisao(rubricas: RubricaSomada[]): number {
-  return rubricas
-    .filter((r) => r.trilha !== "excluido" && /RESCIS|FERIAS PROPORC|SALDO DE SALARIO|AVISO PREVIO/.test(normalizaTexto(r.evento)))
-    .reduce((total, r) => total + r.despesa, 0);
-}
-
 function fmt(n: number): string {
   return currency.format(n);
 }
@@ -899,7 +888,7 @@ function ColaboradoresTable({
               <Th>Nome</Th>
               <Th>CC</Th>
               <Th>Admissão</Th>
-              <Th right>Rescisão</Th>
+              <Th>Rescisão</Th>
               <Th right>Despesa</Th>
               <Th right>Taxa Adm</Th>
               <Th right>Fatura</Th>
@@ -939,10 +928,10 @@ function ColaboradoresTable({
                       <CcInput matricula={c.matricula} ccInicial={ccPorMatricula.get(c.matricula) ?? null} />
                     </Td>
                     <Td mono>{formatarDataBr(vinculoPorMatricula.get(c.matricula)?.admissao) ?? <span className="text-neutral-300">—</span>}</Td>
-                    <Td right mono>
-                      {valorRescisao(c.rubricas) > 0 ? (
-                        <span className="text-red-700" title="Verbas rescisórias cobradas (férias proporcionais, 1/3, 13º, saldo de salário e aviso prévio), com encargos — mesma base da coluna Despesa">
-                          {fmt(valorRescisao(c.rubricas))}
+                    <Td mono>
+                      {formatarDataBr(vinculoPorMatricula.get(c.matricula)?.dataDemissao) ? (
+                        <span title={vinculoPorMatricula.get(c.matricula)?.motivoDemissao ?? undefined} className="text-red-700">
+                          {formatarDataBr(vinculoPorMatricula.get(c.matricula)?.dataDemissao)}
                         </span>
                       ) : (
                         <span className="text-neutral-300">—</span>

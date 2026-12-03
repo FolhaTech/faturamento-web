@@ -164,6 +164,24 @@ export async function upsertColaborador(input: ColaboradorInput): Promise<Colabo
   return (await getColaborador(input.matricula))!;
 }
 
+/**
+ * Grava no cadastro (dados.valor_rescisao, campo "Rescisão" do colaborador) o valor da rescisão de cada matrícula — ver valoresRescisaoPorMatricula
+ * em calc/rescisao.ts. `matriculasDaCompetencia` = quem veio no arquivo: quem está nele e não tem verba de rescisão tem o campo limpo (o reenvio
+ * corrige um valor antigo); quem não veio no arquivo não é tocado. Só mexe no JSON `dados`, nunca em Tomador, Centro de Custo ou situação.
+ */
+export async function salvarValoresRescisao(valores: Map<number, number>, matriculasDaCompetencia: number[]): Promise<void> {
+  const matriculas = [...new Set(matriculasDaCompetencia)];
+  if (matriculas.length === 0) return;
+  await ensureSchema();
+  await getDb()`
+    UPDATE colaboradores c
+    SET dados = (c.dados::jsonb || jsonb_build_object('valor_rescisao', v.valor))::text
+    FROM unnest(${matriculas}::int[], ${matriculas.map((m) => valores.get(m) ?? null)}::double precision[]) AS v(matricula, valor)
+    WHERE c.matricula = v.matricula
+      AND (c.dados::jsonb -> 'valor_rescisao') IS DISTINCT FROM to_jsonb(v.valor)
+  `;
+}
+
 /** Importa por matrícula em uma transação: o que o arquivo traz sobrescreve o cadastro (ver CAMPOS_NUNCA_LIMPAR em xlsx/parseEmpregados.ts); colunas que a planilha não tem são preservadas. */
 export async function importarColaboradoresEmLote(cadastros: ColaboradorInput[]) {
   await ensureSchema();

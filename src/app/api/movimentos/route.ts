@@ -7,6 +7,7 @@ import {
   getColaboradoresPorMatriculas,
   getTomadoresPorCcusto,
   listCcustosCadastrados,
+  salvarValoresRescisao,
   SITUACAO_CADASTRO_PENDENTE,
   SITUACAO_TRABALHANDO,
   upsertColaborador,
@@ -21,6 +22,7 @@ import {
   replaceMovimentosPorCompetencia,
 } from "@/lib/repo/movimentos";
 import { salvarProvisoesMensais } from "@/lib/repo/provisoesMensais";
+import { valoresRescisaoPorMatricula } from "@/lib/calc/rescisao";
 import { getTomadorPorNome, listTomadores, upsertTomadoresPendentes } from "@/lib/repo/tomadores";
 import { ccustoDoNomeDoArquivo, ccustoUnicoDoArquivo, resolverCcustoInformado } from "@/lib/xlsx/ccustoDoNomeArquivo";
 import { parseMovimentosFile } from "@/lib/xlsx/parseMovimentos";
@@ -315,6 +317,8 @@ export async function POST(request: Request) {
         provisoesPorMatricula.set(l.matricula, acumulado);
       }
       await salvarProvisoesMensais(competencia, provisoesPorMatricula);
+      // Valor da rescisão de cada colaborador desta Folha, guardado no cadastro dele (campo "Rescisão") — ver calc/rescisao.ts.
+      await salvarValoresRescisao(valoresRescisaoPorMatricula(lines), [...provisoesPorMatricula.keys()]);
     }
   }
 

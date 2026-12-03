@@ -139,6 +139,7 @@ export const SECOES_COLABORADOR: SecaoColaborador[] = [
       { key: "situacao", label: "Situação", tipo: "text" },
       { key: "data_demissao", label: "Data Demissão", tipo: "date" },
       { key: "motivo_demissao", label: "Motivo Demissão", tipo: "date" },
+      { key: "valor_rescisao", label: "Rescisão", tipo: "number" },
       { key: "tipo_empregado", label: "Tipo Empregado", tipo: "text" },
     ],
   },
