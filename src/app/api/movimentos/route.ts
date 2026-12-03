@@ -7,6 +7,7 @@ import {
   getColaboradoresPorMatriculas,
   getTomadoresPorCcusto,
   listCcustosCadastrados,
+  marcarDemitidosPelosMovimentos,
   salvarValoresRescisao,
   SITUACAO_CADASTRO_PENDENTE,
   SITUACAO_TRABALHANDO,
@@ -302,6 +303,10 @@ export async function POST(request: Request) {
 
   await replaceMovimentosPorCompetencia(linhasComAbatimento);
 
+  // Palavra "rescisão" num evento = colaborador demitido: a situação dele no cadastro vira "Demitido" (antes de calcular a Folha abaixo, pra PLR/provisões
+  // automáticas já saírem dele).
+  const demitidosPelaRescisao = await marcarDemitidosPelosMovimentos([...matriculasVistas]);
+
   // Folha (fechamento, não Prévia) é a fonte de verdade da provisão de férias/13º de cada
   // colaborador — grava o que o motor calculou pra cada matrícula nessa competência, mês a mês,
   // pra servir de base (soma do acumulado) num cálculo de rescisão depois (ver
@@ -330,6 +335,7 @@ export async function POST(request: Request) {
       .filter((c) => colaboradoresDoArquivo.get(c.matricula)?.codServico == null)
       .map((c) => ({ matricula: c.matricula, nome: c.nome })),
     vinculadosAoArquivo,
+    demitidosPelaRescisao,
     avisoTomadorArquivo,
     ccustoCompletado,
     ccustoCorrigido,

@@ -416,6 +416,27 @@ export const SITUACAO_CADASTRO_PENDENTE = "Cadastro pendente";
 
 /** Situação de colaborador ativo, vinda normalmente da planilha de referência (Colaboradores) — usada em engine.ts para liberar PLR/provisões/informativas fixas. Um colaborador "Cadastro pendente" que ganha Cód Serviço automaticamente (ver /api/movimentos) também vira isso, pra não ficar travado sem essas cobranças pra sempre. */
 export const SITUACAO_TRABALHANDO = "Trabalhando";
+export const SITUACAO_DEMITIDO = "Demitido";
+
+/**
+ * Quem tem um lançamento com a palavra "rescisão" no nome do evento (ex.: "LIQUIDO RESCISAO", "1/3 FERIAS PROPORCIONAIS RESCISAO") nos Movimentos
+ * foi demitido: a situação do cadastro vira "Demitido" (coluna e JSON `dados`). Não mexe na data de demissão (a planilha Empregados em Excel é quem a traz).
+ * `matriculas` limita a quem veio no arquivo enviado; sem ele, olha todos os movimentos já gravados. Retorna quem mudou.
+ */
+export async function marcarDemitidosPelosMovimentos(matriculas?: number[]): Promise<{ matricula: number; nome: string }[]> {
+  if (matriculas && matriculas.length === 0) return [];
+  await ensureSchema();
+  const sql = getDb();
+  return sql<{ matricula: number; nome: string }[]>`
+    UPDATE colaboradores c
+    SET situacao = ${SITUACAO_DEMITIDO},
+        dados = (c.dados::jsonb || jsonb_build_object('situacao', ${SITUACAO_DEMITIDO}::text))::text
+    WHERE c.situacao IS DISTINCT FROM ${SITUACAO_DEMITIDO}
+      ${matriculas ? sql`AND c.matricula = ANY(${matriculas}::int[])` : sql``}
+      AND EXISTS (SELECT 1 FROM movimentos m WHERE m.matricula = c.matricula AND m.evento ILIKE '%RESCIS%')
+    RETURNING c.matricula, c.nome
+  `;
+}
 
 /**
  * Cria um cadastro mínimo (matrícula + nome, sem Tomador) para cada matrícula de

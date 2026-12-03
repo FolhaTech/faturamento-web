@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { atualizarVinculosEmLote, importarColaboradoresEmLote } from "@/lib/repo/colaboradores";
+import { atualizarVinculosEmLote, importarColaboradoresEmLote, marcarDemitidosPelosMovimentos } from "@/lib/repo/colaboradores";
 import { parseCadastrosEmpregadosFile, parseEmpregadosFile } from "@/lib/xlsx/parseEmpregados";
 
 export const runtime = "nodejs";
@@ -25,7 +25,9 @@ export async function POST(request: Request) {
     if (!parsed.cadastros.length) return NextResponse.json({ error: "Nenhum empregado reconhecido no arquivo." }, { status: 422 });
     try {
       const resultado = await importarColaboradoresEmLote(parsed.cadastros);
-      return NextResponse.json({ ...resultado, naPlanilha: parsed.cadastros.length, linhasIgnoradas: parsed.linhasIgnoradas, duplicadas: parsed.duplicadas });
+      // Quem tem evento de rescisão nos Movimentos continua "Demitido" mesmo que a planilha ainda o traga como "Trabalhando".
+      const demitidosPelaRescisao = await marcarDemitidosPelosMovimentos();
+      return NextResponse.json({ ...resultado, demitidosPelaRescisao: demitidosPelaRescisao.length, naPlanilha: parsed.cadastros.length, linhasIgnoradas: parsed.linhasIgnoradas, duplicadas: parsed.duplicadas });
     } catch (error) {
       console.error("[colaboradores/vinculos] falha ao importar cadastros", error instanceof Error ? error.name : "Erro desconhecido");
       return NextResponse.json({ error: "Não foi possível salvar os cadastros." }, { status: 500 });
