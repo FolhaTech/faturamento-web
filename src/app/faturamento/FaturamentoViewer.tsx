@@ -899,7 +899,7 @@ function ColaboradoresTable({
               <Th>Nome</Th>
               <Th>CC</Th>
               <Th>Admissão</Th>
-              <Th>Rescisão</Th>
+              <Th right>Rescisão</Th>
               <Th right>Despesa</Th>
               <Th right>Taxa Adm</Th>
               <Th right>Fatura</Th>
@@ -939,24 +939,13 @@ function ColaboradoresTable({
                       <CcInput matricula={c.matricula} ccInicial={ccPorMatricula.get(c.matricula) ?? null} />
                     </Td>
                     <Td mono>{formatarDataBr(vinculoPorMatricula.get(c.matricula)?.admissao) ?? <span className="text-neutral-300">—</span>}</Td>
-                    <Td mono>
-                      {formatarDataBr(vinculoPorMatricula.get(c.matricula)?.dataDemissao) ? (
-                        <span title={vinculoPorMatricula.get(c.matricula)?.motivoDemissao ?? undefined} className="text-red-700">
-                          {formatarDataBr(vinculoPorMatricula.get(c.matricula)?.dataDemissao)}
-                        </span>
-                      ) : c.rubricas.some((r) => /RESCIS/.test(normalizaTexto(r.evento))) ? (
-                        // Sem data de demissão na planilha de empregados, mas a folha traz eventos de rescisão (ex.: "1/3 FERIAS PROPORCIONAIS RESCISAO"):
-                        // mostra que ele está em rescisão em vez de deixar a coluna vazia.
-                        <span title="Sem data de demissão na planilha Empregados em Excel — rescisão identificada pelos eventos da folha" className="text-red-700">
-                          Rescisão
+                    <Td right mono>
+                      {valorRescisao(c.rubricas) > 0 ? (
+                        <span className="text-red-700" title="Verbas rescisórias cobradas (férias proporcionais, 1/3, 13º, saldo de salário e aviso prévio), com encargos — mesma base da coluna Despesa">
+                          {fmt(valorRescisao(c.rubricas))}
                         </span>
                       ) : (
                         <span className="text-neutral-300">—</span>
-                      )}
-                      {valorRescisao(c.rubricas) > 0 && (
-                        <div className="text-xs text-red-700" title="Verbas rescisórias cobradas (férias proporcionais, 1/3, 13º, saldo de salário e aviso prévio), com encargos — mesma base da coluna Despesa">
-                          {fmt(valorRescisao(c.rubricas))}
-                        </div>
                       )}
                     </Td>
                     <Td right mono>
