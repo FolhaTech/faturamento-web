@@ -122,3 +122,12 @@ export function folhaFinalDoMesAnterior(competencia: string): string | null {
   const anterior = mes === 1 ? `12/${Number(m[2]) - 1}` : `${String(mes - 1).padStart(2, "0")}/${m[2]}`;
   return aplicarTipoNaCompetencia(anterior, "folha_final");
 }
+
+/** Percentual do Total fatura que o Adiantamento Folha e a Prévia da Folha (Grupo Chama) deduzem quando ninguém digitou outro. */
+export const PERCENTUAL_PADRAO_CHAMA = 50;
+
+/** O "% a deduzir do Total fatura" padrão da competência: `PERCENTUAL_PADRAO_CHAMA` no Adiantamento Folha e na Prévia da Folha; null nas demais. */
+export function percentualPadraoDaCompetencia(competencia: string): number | null {
+  const { tipo } = separarTipoCompetencia(competencia);
+  return tipo === "adiantamento" || tipo === "previa_folha" ? PERCENTUAL_PADRAO_CHAMA : null;
+}

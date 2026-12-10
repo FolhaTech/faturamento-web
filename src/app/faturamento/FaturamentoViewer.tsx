@@ -22,7 +22,7 @@ import {
 } from "@/lib/percentualCobranca";
 import { calcularRetencoesSobreCobrado } from "@/lib/calc/retencoesCobranca";
 import { casarPreviasComCcustos, complementarDaPrevia, justificativaFolhaFinal, PREVIA_VAZIA, valorCobrarDoCcusto, type PreviaDoCcusto, type PreviaParaComparar } from "@/lib/calc/cobrancaPrevia";
-import { adiantamentoDoMesSeguinte, ehFolhaFinal, ehPrevia } from "@/lib/calc/tipoCompetencia";
+import { adiantamentoDoMesSeguinte, ehFolhaFinal, ehPrevia, percentualPadraoDaCompetencia } from "@/lib/calc/tipoCompetencia";
 import type { CamposCompartilhados } from "@/lib/camposCompartilhados";
 import { useCamposCompartilhados } from "./useCamposCompartilhados";
 import { RegimeColaborador, type TomadorOpcao } from "./RegimeColaborador";
@@ -126,7 +126,9 @@ export function FaturamentoViewer({
   // Folha desconta no complementar (ver TotalsCard).
   const previa = ehPrevia(camposIniciais.competencia);
   const percentualFaturaTexto = previa && resumo ? (compartilhados.valores.percentualFatura[resumo.ccustoCodigo] ?? "") : "";
-  const percentualFatura = lerPercentual(percentualFaturaTexto);
+  // Adiantamento Folha / Prévia da Folha (Grupo Chama): campo vazio = 50% padrão; digitar outro valor (ou 0) troca.
+  const percentualFaturaPadrao = previa ? percentualPadraoDaCompetencia(camposIniciais.competencia) : null;
+  const percentualFatura = percentualFaturaTexto.trim() === "" ? percentualFaturaPadrao : lerPercentual(percentualFaturaTexto);
   const setPercentualFatura = (ccustoCodigoChave: string, novo: string) => compartilhados.alterar("percentualFatura", ccustoCodigoChave, novo);
   /** Quem tem alguma dedução (percentual > 0 — próprio ou o do centro de custo — e/ou adiantamento > 0) — base do card de totais. */
   const deducoesDoCcusto = useMemo(
@@ -348,6 +350,7 @@ export function FaturamentoViewer({
             saldoAnterior={saldoFolhaFinal ? { competencia: saldoFolhaFinal.folhaFinal, valor: saldoFolhaFinal.porCcusto.find((p) => p.ccustoCodigo === resumo.ccustoCodigo)?.saldo ?? 0 } : null}
             ehPrevia={previa}
             percentualFatura={percentualFatura}
+            percentualFaturaPadrao={percentualFaturaPadrao}
             percentualFaturaTexto={percentualFaturaTexto}
             onPercentualFaturaChange={(novo) => setPercentualFatura(resumo.ccustoCodigo, novo)}
             deducoes={deducoesDoCcusto}
@@ -429,6 +432,7 @@ function TotalsCard({
   saldoAnterior,
   ehPrevia: competenciaEPrevia,
   percentualFatura,
+  percentualFaturaPadrao,
   percentualFaturaTexto,
   onPercentualFaturaChange,
   deducoes,
@@ -450,6 +454,8 @@ function TotalsCard({
   ehPrevia: boolean;
   /** % a deduzir do Total fatura (Prévia) digitado neste centro de custo — null = vazio/inválido. */
   percentualFatura: number | null;
+  /** Padrão (50%) do Adiantamento Folha / Prévia da Folha quando o campo está vazio — null nos demais tipos. */
+  percentualFaturaPadrao: number | null;
   percentualFaturaTexto: string;
   onPercentualFaturaChange: (novo: string) => void;
   /** Dedução (percentual > 0 e/ou adiantamento > 0) de cada colaborador desse centro de custo (matrícula -> dedução) — vazio quando nenhum foi digitado. */
@@ -545,6 +551,7 @@ function TotalsCard({
         <PercentualFaturaInput
           texto={percentualFaturaTexto}
           invalido={percentualFaturaTexto.trim() !== "" && percentualFatura === null}
+          padrao={percentualFaturaPadrao}
           totalFatura={resumo.totalFatura}
           valorCobrar={valorCobrar}
           onChange={onPercentualFaturaChange}
@@ -1252,12 +1259,15 @@ function BaseRetencoesInput({
 function PercentualFaturaInput({
   texto,
   invalido,
+  padrao,
   totalFatura,
   valorCobrar,
   onChange,
 }: {
   texto: string;
   invalido: boolean;
+  /** Percentual padrão usado quando o campo está vazio (Grupo Chama: 50) — null = sem padrão. */
+  padrao: number | null;
   totalFatura: number;
   /** Valor a cobrar (soma por colaborador) desta Prévia depois das deduções — o "valor atual da Prévia". */
   valorCobrar: number;
@@ -1274,7 +1284,8 @@ function PercentualFaturaInput({
               value={texto}
               onChange={(e) => onChange(e.target.value)}
               inputMode="decimal"
-              placeholder="ex.: 20"
+              placeholder={padrao !== null ? `${String(padrao).replace(".", ",")} (padrão)` : "ex.: 20"}
+              title={padrao !== null ? "Vazio usa o padrão. Digite outro percentual (ou 0 para não deduzir nada)." : undefined}
               aria-label="Percentual a deduzir do Total fatura da Prévia"
               className={`w-20 rounded-md border px-2 py-1 text-right text-sm font-normal text-neutral-900 ${invalido ? "border-red-400 bg-red-50" : "border-neutral-300 bg-white"}`}
             />

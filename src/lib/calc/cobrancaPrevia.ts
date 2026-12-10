@@ -1,7 +1,7 @@
 import type { CamposCompartilhados } from "../camposCompartilhados";
 import { deducoesDoCentroDeCusto, lerPercentual, somarCobranca, type DeducaoColaborador } from "../percentualCobranca";
 import type { CcustoResumo } from "./aggregate";
-import { adiantamentoDoMesSeguinte, ehFolhaFinal, separarTipoCompetencia } from "./tipoCompetencia";
+import { adiantamentoDoMesSeguinte, ehFolhaFinal, percentualPadraoDaCompetencia, separarTipoCompetencia } from "./tipoCompetencia";
 
 /** Prévia de um Centro de Custo como fica guardada/mostrada na comparação com a Folha (ver calcularPreviaTotalFaturaPorCcusto). */
 export interface PreviaParaComparar {
@@ -74,8 +74,11 @@ export function casarPreviasComCcustos(ccustos: { ccustoCodigo: string; matricul
 }
 
 /** "% a deduzir do Total fatura" digitado na Prévia para esse centro de custo — null = vazio ou inválido (0 também deduz nada). */
-export function percentualFaturaDoCcusto(campos: CamposCompartilhados, ccustoCodigo: string): number | null {
-  return lerPercentual(campos.percentualFatura[ccustoCodigo] ?? "");
+export function percentualFaturaDoCcusto(campos: CamposCompartilhados, ccustoCodigo: string, competencia?: string): number | null {
+  const texto = campos.percentualFatura[ccustoCodigo] ?? "";
+  // Adiantamento Folha / Prévia da Folha (Grupo Chama): sem valor digitado vale o padrão (50%); um valor digitado — inclusive 0 — manda.
+  if (texto.trim() === "" && competencia) return percentualPadraoDaCompetencia(competencia);
+  return lerPercentual(texto);
 }
 
 /**
@@ -83,7 +86,7 @@ export function percentualFaturaDoCcusto(campos: CamposCompartilhados, ccustoCod
  * (`prévia` = true) o percentual do centro de custo vale para todo colaborador sem percentual próprio.
  */
 export function deducoesDoCcusto(resumo: CcustoResumo, campos: CamposCompartilhados, previa: boolean): Map<number, DeducaoColaborador> {
-  const padrao = previa ? percentualFaturaDoCcusto(campos, resumo.ccustoCodigo) : null;
+  const padrao = previa ? percentualFaturaDoCcusto(campos, resumo.ccustoCodigo, resumo.competencia) : null;
   return deducoesDoCentroDeCusto(
     resumo.colaboradores.map((c) => c.matricula),
     campos.percentual,
