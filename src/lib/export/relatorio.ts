@@ -36,7 +36,8 @@ export interface Tabela {
 
 export interface LinhaResumo {
   rotulo: string;
-  valor: number;
+  /** Ausente (null) em título de seção, sem valor. */
+  valor: number | null;
   destaque?: boolean;
 }
 
@@ -283,8 +284,8 @@ export function montarRelatorio(entrada: EntradaRelatorio): RelatorioDados {
   }
   if (entrada.previa) {
     const c = linhasComplementarDaPrevia(resumo.totalFatura, cobranca ? cobranca.cobrar : null, entrada.previa);
-    const justificativa = justificativaFolhaFinal(resumo.competencia, cobranca ? cobranca.cobrar : resumo.totalFatura, entrada.previa);
-    if (justificativa) totais.push(...justificativa.linhas);
+    const justificativa = justificativaFolhaFinal(resumo.competencia, resumo.totalFatura, cobranca ? cobranca.cobrar : resumo.totalFatura, entrada.previa);
+    if (justificativa) totais.push(...justificativa.linhas.map((l) => ({ rotulo: l.titulo ? `— ${l.rotulo} —` : l.rotulo, valor: l.titulo ? null : (l.valor ?? 0), destaque: l.titulo || l.destaque })));
     else totais.push({ rotulo: c.rotuloPrevia, valor: c.previaCobrar }, { rotulo: c.rotuloComplementar, valor: c.complementar, destaque: true });
   }
 
@@ -323,8 +324,8 @@ export function montarRelatorio(entrada: EntradaRelatorio): RelatorioDados {
     competencia: resumo.competencia,
     rodape: `${resumo.ccustoNome} (${resumo.tomadorNome})${regimeLabel ? ` · Regime: ${regimeLabel}` : ""} · ${resumo.competencia}`,
     resumo: {
-      totais: totais.map((l) => ({ ...l, valor: centavos(l.valor) })),
-      retencoes: retencoes.map((l) => ({ ...l, valor: centavos(l.valor) })),
+      totais: totais.map((l) => ({ ...l, valor: l.valor === null ? null : centavos(l.valor) })),
+      retencoes: retencoes.map((l) => ({ ...l, valor: l.valor === null ? null : centavos(l.valor) })),
     },
     eventos: arredondarTabela(montarEventos(resumo)),
     descontos: (() => {

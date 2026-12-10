@@ -210,7 +210,7 @@ function abaResumo(wb: ExcelJS.Workbook, d: RelatorioDados) {
       const valor = ws.getCell(linha, coluna + 1);
       rotulo.value = l.rotulo;
       valor.value = l.valor;
-      valor.numFmt = FORMATO_MOEDA;
+      if (l.valor !== null) valor.numFmt = FORMATO_MOEDA;
       for (const cell of [rotulo, valor]) {
         cell.font = { name: FONTE, size: l.destaque ? 11 : 10, bold: l.destaque === true, color: { argb: l.destaque ? VERDE : "FF1F2A25" } };
         cell.alignment = { vertical: "middle", horizontal: cell === valor ? "right" : "left", indent: cell === valor ? 0 : 1 };

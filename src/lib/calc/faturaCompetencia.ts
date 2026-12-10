@@ -138,7 +138,7 @@ async function previaTotalDe(competenciaPrevia: string, usuarioEmail: string | n
       ccustoCodigo: r.ccustoCodigo,
       totalFatura: r.totalFatura,
       valorCobrar: valorCobrarDoCcusto(r, deducoes),
-      origens: [{ competencia: competenciaPrevia, valorCobrar: valorCobrarDoCcusto(r, deducoes) }],
+      origens: [{ competencia: competenciaPrevia, valorCobrar: valorCobrarDoCcusto(r, deducoes), totalFatura: r.totalFatura }],
       colaboradores: r.colaboradores.map((c) => {
         const d = deducoes.get(c.matricula);
         return { matricula: c.matricula, totalFatura: c.nf, valorCobrar: calcularCobranca(c.nf, d?.percentual ?? null, d?.adiantamento ?? 0).cobrar };

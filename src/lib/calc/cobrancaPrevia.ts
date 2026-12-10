@@ -9,7 +9,7 @@ export interface PreviaParaComparar {
   /** Valor a cobrar (soma por colaborador) da Prévia. Ausente em fotos salvas antes desse valor existir: aí vale o totalFatura. */
   valorCobrar?: number;
   /** Folha Final (Grupo Chama): quanto cada competência já cobrada (Adiantamento Folha, Prévia da Folha) entrou no valor acima — pra justificar a soma. Ausente em fotos antigas. */
-  origens?: { competencia: string; valorCobrar: number }[];
+  origens?: { competencia: string; valorCobrar: number; totalFatura?: number }[];
 }
 
 /** O que a Prévia cobrou de UM colaborador: a Nota Fiscal dele e o valor a cobrar depois das deduções (% e adiantamento). */
@@ -133,35 +133,64 @@ export function linhasComplementarDaPrevia(
 /** Uma linha da justificativa do valor da Folha Final. */
 export interface LinhaJustificativa {
   rotulo: string;
-  valor: number;
+  /** Ausente nos títulos de etapa. */
+  valor?: number;
+  /** Título de uma etapa (Adiantamento Folha, Prévia da Folha, Folha Final) — sem valor. */
+  titulo?: boolean;
   /** Linha de total/resultado (destacada). */
   destaque?: boolean;
 }
 
+const arred = (n: number) => Math.round(n * 100) / 100;
+
 /**
- * Folha Final (Grupo Chama): a soma que justifica o saldo — o que já foi cobrado no Adiantamento Folha e na Prévia da Folha, o valor da Folha
- * Final e a diferença, que é cobrada no Adiantamento Folha do mês seguinte. `valorFolhaFinal` = o valor a cobrar da Folha Final (ou o Total
- * fatura, quando não há deduções por colaborador). null quando não é Folha Final ou a Prévia não traz o detalhe de onde veio cada valor.
+ * Folha Final (Grupo Chama): a conta do saldo, etapa por etapa, cada uma com o que deu, o que foi deduzido, o que sobrou pra cobrar e o acumulado:
+ * 1. Adiantamento Folha: Total fatura − deduções = Valor a cobrar → acumulado já cobrado;
+ * 2. Prévia da Folha: o mesmo, somado ao acumulado da etapa anterior;
+ * 3. Folha Final: Total fatura − deduções = Valor a cobrar, menos o acumulado já cobrado = saldo (cobrado no Adiantamento Folha do mês seguinte).
+ * `totalFaturaFolhaFinal`/`valorCobrarFolhaFinal` = os da Folha Final (iguais quando não há deduções por colaborador). null quando não é Folha
+ * Final ou a Prévia não traz o detalhe de onde veio cada valor.
  */
-export function justificativaFolhaFinal(competencia: string, valorFolhaFinal: number, previa: PreviaParaComparar): { linhas: LinhaJustificativa[]; saldo: number; proximoAdiantamento: string | null } | null {
+export function justificativaFolhaFinal(
+  competencia: string,
+  totalFaturaFolhaFinal: number,
+  valorCobrarFolhaFinal: number,
+  previa: PreviaParaComparar,
+): { linhas: LinhaJustificativa[]; saldo: number; proximoAdiantamento: string | null } | null {
   if (!ehFolhaFinal(competencia) || !previa.origens?.length) return null;
-  const valorDe = (tipo: "adiantamento" | "previa_folha") =>
-    Math.round(previa.origens!.filter((o) => separarTipoCompetencia(o.competencia).tipo === tipo).reduce((acc, o) => acc + o.valorCobrar, 0) * 100) / 100;
-  const adiantamento = valorDe("adiantamento");
-  const previaFolha = valorDe("previa_folha");
-  const jaCobrado = Math.round((adiantamento + previaFolha) * 100) / 100;
-  const saldo = Math.round((valorFolhaFinal - jaCobrado) * 100) / 100;
+  const etapa = (tipo: "adiantamento" | "previa_folha") => {
+    const dela = previa.origens!.filter((o) => separarTipoCompetencia(o.competencia).tipo === tipo);
+    const cobrar = arred(dela.reduce((acc, o) => acc + o.valorCobrar, 0));
+    const total = arred(dela.reduce((acc, o) => acc + (o.totalFatura ?? o.valorCobrar), 0));
+    return { total, deduzido: arred(total - cobrar), cobrar };
+  };
+  const adiantamento = etapa("adiantamento");
+  const previaFolha = etapa("previa_folha");
+  const jaCobrado = arred(adiantamento.cobrar + previaFolha.cobrar);
+  const folhaFinal = { total: arred(totalFaturaFolhaFinal), cobrar: arred(valorCobrarFolhaFinal) };
+  const saldo = arred(folhaFinal.cobrar - jaCobrado);
   const proximo = adiantamentoDoMesSeguinte(competencia);
   return {
     saldo,
     proximoAdiantamento: proximo,
     linhas: [
-      { rotulo: "(+) Adiantamento Folha — valor a cobrar já cobrado", valor: adiantamento },
-      { rotulo: "(+) Prévia da Folha — valor a cobrar já cobrado", valor: previaFolha },
-      { rotulo: "(=) Total já cobrado (Adiantamento Folha + Prévia da Folha)", valor: jaCobrado },
-      { rotulo: "Folha Final — valor a cobrar", valor: Math.round(valorFolhaFinal * 100) / 100 },
+      { rotulo: "1) Adiantamento Folha", titulo: true },
+      { rotulo: "Deu (Total fatura)", valor: adiantamento.total },
+      { rotulo: "(−) Deduzido (% e adiantamentos)", valor: adiantamento.deduzido },
+      { rotulo: "(=) Sobrou pra cobrar (valor a cobrar)", valor: adiantamento.cobrar },
+      { rotulo: "Acumulado já cobrado", valor: adiantamento.cobrar, destaque: true },
+      { rotulo: "2) Prévia da Folha", titulo: true },
+      { rotulo: "Deu (Total fatura)", valor: previaFolha.total },
+      { rotulo: "(−) Deduzido (% e adiantamentos)", valor: previaFolha.deduzido },
+      { rotulo: "(=) Sobrou pra cobrar (valor a cobrar)", valor: previaFolha.cobrar },
+      { rotulo: "(+) Somou com o Adiantamento Folha: acumulado já cobrado", valor: jaCobrado, destaque: true },
+      { rotulo: "3) Folha Final", titulo: true },
+      { rotulo: "Deu (Total fatura)", valor: folhaFinal.total },
+      { rotulo: "(−) Deduzido (% e adiantamentos)", valor: arred(folhaFinal.total - folhaFinal.cobrar) },
+      { rotulo: "(=) Valor a cobrar da Folha Final", valor: folhaFinal.cobrar },
+      { rotulo: "(−) Já cobrado (Adiantamento Folha + Prévia da Folha)", valor: jaCobrado },
       {
-        rotulo: `(=) ${saldo >= 0 ? "Saldo a cobrar" : "Saldo a creditar"} (Folha Final − total já cobrado)${proximo ? ` — vai no ${proximo}` : ""}`,
+        rotulo: `(=) ${saldo >= 0 ? "Saldo a cobrar" : "Saldo a creditar"}${proximo ? ` — vai no ${proximo}` : ""}`,
         valor: saldo,
         destaque: true,
       },

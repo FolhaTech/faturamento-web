@@ -512,7 +512,7 @@ function TotalsCard({
   // Grupo Chama: a Folha Final desconta o Adiantamento Folha + a Prévia da Folha, e o saldo é cobrado no Adiantamento Folha do mês seguinte.
   const folhaFinal = ehFolhaFinal(resumo.competencia);
   const adiantamentoSeguinte = adiantamentoDoMesSeguinte(resumo.competencia);
-  const justificativa = previaParaComparar ? justificativaFolhaFinal(resumo.competencia, valorCobrar, previaParaComparar) : null;
+  const justificativa = previaParaComparar ? justificativaFolhaFinal(resumo.competencia, resumo.totalFatura, valorCobrar, previaParaComparar) : null;
   return (
     <div className="rounded-lg border border-neutral-200 bg-white p-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -589,12 +589,18 @@ function TotalsCard({
             <div className="mt-3 rounded-md border border-sky-300 bg-white p-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-sky-700">Justificativa do saldo da Folha Final</p>
               <dl className="mt-2 flex flex-col gap-y-1">
-                {justificativa.linhas.map((l) => (
-                  <div key={l.rotulo} className={`flex items-baseline justify-between gap-4 py-0.5 ${l.destaque ? "border-t border-sky-200 pt-1.5" : ""}`}>
-                    <dt className={l.destaque ? "font-medium text-sky-900" : "text-sky-800"}>{l.rotulo}</dt>
-                    <dd className={`font-mono tabular-nums ${l.destaque ? `font-semibold ${l.valor >= 0 ? "text-sky-900" : "text-amber-700"}` : "text-sky-900"}`}>{fmt(l.valor)}</dd>
-                  </div>
-                ))}
+                {justificativa.linhas.map((l, i) =>
+                  l.titulo ? (
+                    <div key={i} className="mt-2 border-b border-sky-200 pb-0.5 text-xs font-semibold uppercase tracking-wide text-sky-700 first:mt-0">
+                      {l.rotulo}
+                    </div>
+                  ) : (
+                    <div key={i} className={`flex items-baseline justify-between gap-4 py-0.5 ${l.destaque ? "border-t border-sky-200 pt-1.5" : ""}`}>
+                      <dt className={l.destaque ? "font-medium text-sky-900" : "text-sky-800"}>{l.rotulo}</dt>
+                      <dd className={`font-mono tabular-nums ${l.destaque ? `font-semibold ${(l.valor ?? 0) >= 0 ? "text-sky-900" : "text-amber-700"}` : "text-sky-900"}`}>{fmt(l.valor ?? 0)}</dd>
+                    </div>
+                  ),
+                )}
               </dl>
             </div>
           )}

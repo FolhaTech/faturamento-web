@@ -162,7 +162,7 @@ function blocoResumo(totais: LinhaResumo[], retencoes: LinhaResumo[]): Table {
     const fundo = l?.destaque ? VERDE_CLARO : undefined;
     return [
       celula(l?.rotulo ?? "", rotuloLargura, { alinhar: "left", fundo, bold: l?.destaque, cor: l?.destaque ? VERDE : TEXTO, tamanho: l?.destaque ? 19 : 17 }),
-      celula(l ? moeda.format(l.valor) : "", valorLargura, { alinhar: "right", fundo, bold: true, cor: l?.destaque ? VERDE : TEXTO, tamanho: l?.destaque ? 19 : 17 }),
+      celula(l && l.valor !== null ? moeda.format(l.valor) : "", valorLargura, { alinhar: "right", fundo, bold: true, cor: l?.destaque ? VERDE : TEXTO, tamanho: l?.destaque ? 19 : 17 }),
     ];
   };
 
