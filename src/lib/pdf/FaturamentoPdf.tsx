@@ -3,7 +3,7 @@ import { PERCENTUAL_ISS_PADRAO, type RubricaSomada, type CcustoResumo } from "..
 import { formatarDataBr } from "../dataBr";
 import { tipoLabel } from "../export/relatorio";
 import { calcularRetencoesSobreCobrado } from "../calc/retencoesCobranca";
-import { justificativaFolhaFinal, linhasComplementarDaPrevia, type PreviaParaComparar } from "../calc/cobrancaPrevia";
+import { justificativaFolhaFinal, linhasComplementarDaPrevia, PREVIA_VAZIA, type PreviaParaComparar } from "../calc/cobrancaPrevia";
 import { calcularCobranca, formatarPercentualBr, somarCobranca, type DeducaoColaborador } from "../percentualCobranca";
 
 /** Admissão e rescisão de um colaborador (datas AAAA-MM-DD) pro PDF. */
@@ -145,7 +145,7 @@ function SummarySection({
   // Comparação com a Prévia (só no relatório da Folha inteira): Total fatura (com encargos) da Folha − Valor a cobrar da Prévia.
   const comparacao = previa ? linhasComplementarDaPrevia(resumo.totalFatura, cobranca ? cobranca.cobrar : null, previa) : null;
   // Folha Final (Grupo Chama): a soma que justifica o saldo (Adiantamento Folha + Prévia da Folha x Folha Final).
-  const justificativa = previa ? justificativaFolhaFinal(resumo.competencia, resumo.totalFatura, cobranca ? cobranca.cobrar : resumo.totalFatura, previa) : null;
+  const justificativa = justificativaFolhaFinal(resumo.competencia, resumo.totalFatura, cobranca ? cobranca.cobrar : resumo.totalFatura, previa ?? PREVIA_VAZIA);
   // Com deduções por colaborador as retenções incidem sobre o valor a cobrar, e com base informada à mão sobre ela (não sobre o Total fatura); o líquido sai delas.
   // Um percentual de ISS digitado à mão troca os 2% padrão e o ISS resultante entra no total das retenções.
   const sobre = calcularRetencoesSobreCobrado(resumo, deducoesCobranca, baseRetencoesInformada, issPercentual);
@@ -193,9 +193,10 @@ function SummarySection({
               )}
             </>
           )}
-          {comparacao && justificativa && (
+          {justificativa && (
             <>
               <Text style={styles.sectionTitle}>Justificativa do saldo da Folha Final</Text>
+              {justificativa.aviso && <Text style={{ fontSize: 7.5, color: INK_SOFT, marginBottom: 3 }}>{justificativa.aviso}</Text>}
               {justificativa.linhas.map((l, i) =>
                 l.titulo ? (
                   <Text key={i} style={{ fontSize: 9, fontFamily: "Helvetica-Bold", color: ACCENT, marginTop: 6 }}>

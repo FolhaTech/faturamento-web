@@ -21,7 +21,7 @@ import {
   type DeducaoColaborador,
 } from "@/lib/percentualCobranca";
 import { calcularRetencoesSobreCobrado } from "@/lib/calc/retencoesCobranca";
-import { casarPreviasComCcustos, complementarDaPrevia, justificativaFolhaFinal, valorCobrarDoCcusto, type PreviaDoCcusto, type PreviaParaComparar } from "@/lib/calc/cobrancaPrevia";
+import { casarPreviasComCcustos, complementarDaPrevia, justificativaFolhaFinal, PREVIA_VAZIA, valorCobrarDoCcusto, type PreviaDoCcusto, type PreviaParaComparar } from "@/lib/calc/cobrancaPrevia";
 import { adiantamentoDoMesSeguinte, ehFolhaFinal, ehPrevia } from "@/lib/calc/tipoCompetencia";
 import type { CamposCompartilhados } from "@/lib/camposCompartilhados";
 import { useCamposCompartilhados } from "./useCamposCompartilhados";
@@ -512,7 +512,7 @@ function TotalsCard({
   // Grupo Chama: a Folha Final desconta o Adiantamento Folha + a Prévia da Folha, e o saldo é cobrado no Adiantamento Folha do mês seguinte.
   const folhaFinal = ehFolhaFinal(resumo.competencia);
   const adiantamentoSeguinte = adiantamentoDoMesSeguinte(resumo.competencia);
-  const justificativa = previaParaComparar ? justificativaFolhaFinal(resumo.competencia, resumo.totalFatura, valorCobrar, previaParaComparar) : null;
+  const justificativa = justificativaFolhaFinal(resumo.competencia, resumo.totalFatura, valorCobrar, previaParaComparar ?? PREVIA_VAZIA);
   return (
     <div className="rounded-lg border border-neutral-200 bg-white p-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -585,9 +585,17 @@ function TotalsCard({
               </dd>
             </div>
           </dl>
-          {justificativa && (
-            <div className="mt-3 rounded-md border border-sky-300 bg-white p-3">
+          {folhaFinal && adiantamentoSeguinte && (
+            <p className="mt-2 text-xs text-sky-800">
+              Esse saldo é cobrado no <strong>{adiantamentoSeguinte}</strong>, junto com o Adiantamento do mês seguinte.
+            </p>
+          )}
+        </div>
+      )}
+      {justificativa && (
+        <div className="mt-4 rounded-md border border-sky-300 bg-sky-50 p-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-sky-700">Justificativa do saldo da Folha Final</p>
+              {justificativa.aviso && <p className="mt-1 rounded bg-amber-50 px-2 py-1 text-xs text-amber-800">{justificativa.aviso}</p>}
               <dl className="mt-2 flex flex-col gap-y-1">
                 {justificativa.linhas.map((l, i) =>
                   l.titulo ? (
@@ -603,13 +611,6 @@ function TotalsCard({
                 )}
               </dl>
             </div>
-          )}
-          {folhaFinal && adiantamentoSeguinte && (
-            <p className="mt-2 text-xs text-sky-800">
-              Esse saldo é cobrado no <strong>{adiantamentoSeguinte}</strong>, junto com o Adiantamento do mês seguinte.
-            </p>
-          )}
-        </div>
       )}
       {saldoAnterior && (
         <div className="mt-4 rounded-md border border-sky-200 bg-sky-50 p-3">

@@ -156,10 +156,11 @@ export function justificativaFolhaFinal(
   totalFaturaFolhaFinal: number,
   valorCobrarFolhaFinal: number,
   previa: PreviaParaComparar,
-): { linhas: LinhaJustificativa[]; saldo: number; proximoAdiantamento: string | null } | null {
-  if (!ehFolhaFinal(competencia) || !previa.origens?.length) return null;
+): { linhas: LinhaJustificativa[]; saldo: number; proximoAdiantamento: string | null; aviso: string | null } | null {
+  if (!ehFolhaFinal(competencia)) return null;
+  const origens = previa.origens ?? [];
   const etapa = (tipo: "adiantamento" | "previa_folha") => {
-    const dela = previa.origens!.filter((o) => separarTipoCompetencia(o.competencia).tipo === tipo);
+    const dela = origens.filter((o) => separarTipoCompetencia(o.competencia).tipo === tipo);
     const cobrar = arred(dela.reduce((acc, o) => acc + o.valorCobrar, 0));
     const total = arred(dela.reduce((acc, o) => acc + (o.totalFatura ?? o.valorCobrar), 0));
     return { total, deduzido: arred(total - cobrar), cobrar };
@@ -170,9 +171,16 @@ export function justificativaFolhaFinal(
   const folhaFinal = { total: arred(totalFaturaFolhaFinal), cobrar: arred(valorCobrarFolhaFinal) };
   const saldo = arred(folhaFinal.cobrar - jaCobrado);
   const proximo = adiantamentoDoMesSeguinte(competencia);
+  const mes = separarTipoCompetencia(competencia).base;
+  const faltando = [
+    ...(origens.some((o) => separarTipoCompetencia(o.competencia).tipo === "adiantamento") ? [] : [`Adiantamento Folha de ${mes}`]),
+    ...(origens.some((o) => separarTipoCompetencia(o.competencia).tipo === "previa_folha") ? [] : [`Prévia da Folha de ${mes}`]),
+  ];
+  const aviso = faltando.length === 0 ? null : `Não há ${faltando.join(" nem ")} enviado para este centro de custo — ${faltando.length === 2 ? "o saldo é a Folha Final inteira" : "ele entra com R$ 0,00 na conta"}. Suba como o tipo certo (Grupo Chama) para entrar na soma.`;
   return {
     saldo,
     proximoAdiantamento: proximo,
+    aviso,
     linhas: [
       { rotulo: "1) Adiantamento Folha", titulo: true },
       { rotulo: "Deu (Total fatura)", valor: adiantamento.total },
@@ -197,3 +205,6 @@ export function justificativaFolhaFinal(
     ],
   };
 }
+
+/** Folha Final sem nenhum Adiantamento Folha / Prévia da Folha enviado: a conta mostra as etapas zeradas. */
+export const PREVIA_VAZIA: PreviaParaComparar = { totalFatura: 0, valorCobrar: 0, origens: [] };

@@ -1,7 +1,7 @@
 import { PERCENTUAL_ISS_PADRAO, type CcustoResumo, type RubricaSomada } from "../calc/aggregate";
 import { formatarDataBr } from "../dataBr";
 import { calcularRetencoesSobreCobrado } from "../calc/retencoesCobranca";
-import { justificativaFolhaFinal, linhasComplementarDaPrevia, type PreviaParaComparar } from "../calc/cobrancaPrevia";
+import { justificativaFolhaFinal, linhasComplementarDaPrevia, PREVIA_VAZIA, type PreviaParaComparar } from "../calc/cobrancaPrevia";
 import { calcularCobranca, formatarPercentualBr, somarCobranca, type DeducaoColaborador } from "../percentualCobranca";
 import { normalizaTexto } from "../text";
 
@@ -282,11 +282,14 @@ export function montarRelatorio(entrada: EntradaRelatorio): RelatorioDados {
     );
     if (cobranca.adiantamentos > 0) totais.push({ rotulo: "do qual adiantamentos", valor: cobranca.adiantamentos });
   }
-  if (entrada.previa) {
+  // Folha Final (Grupo Chama): a conta do saldo em etapas — mesmo sem Adiantamento Folha / Prévia da Folha enviados (etapas zeradas, com aviso).
+  const justificativa = justificativaFolhaFinal(resumo.competencia, resumo.totalFatura, cobranca ? cobranca.cobrar : resumo.totalFatura, entrada.previa ?? PREVIA_VAZIA);
+  if (justificativa) {
+    if (justificativa.aviso) totais.push({ rotulo: justificativa.aviso, valor: null });
+    totais.push(...justificativa.linhas.map((l) => ({ rotulo: l.titulo ? `— ${l.rotulo} —` : l.rotulo, valor: l.titulo ? null : (l.valor ?? 0), destaque: l.titulo || l.destaque })));
+  } else if (entrada.previa) {
     const c = linhasComplementarDaPrevia(resumo.totalFatura, cobranca ? cobranca.cobrar : null, entrada.previa);
-    const justificativa = justificativaFolhaFinal(resumo.competencia, resumo.totalFatura, cobranca ? cobranca.cobrar : resumo.totalFatura, entrada.previa);
-    if (justificativa) totais.push(...justificativa.linhas.map((l) => ({ rotulo: l.titulo ? `— ${l.rotulo} —` : l.rotulo, valor: l.titulo ? null : (l.valor ?? 0), destaque: l.titulo || l.destaque })));
-    else totais.push({ rotulo: c.rotuloPrevia, valor: c.previaCobrar }, { rotulo: c.rotuloComplementar, valor: c.complementar, destaque: true });
+    totais.push({ rotulo: c.rotuloPrevia, valor: c.previaCobrar }, { rotulo: c.rotuloComplementar, valor: c.complementar, destaque: true });
   }
 
   const r = sobre?.retencoes ?? resumo.retencoes;
