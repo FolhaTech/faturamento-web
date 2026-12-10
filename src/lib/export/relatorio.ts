@@ -1,7 +1,7 @@
 import { PERCENTUAL_ISS_PADRAO, type CcustoResumo, type RubricaSomada } from "../calc/aggregate";
 import { formatarDataBr } from "../dataBr";
 import { calcularRetencoesSobreCobrado } from "../calc/retencoesCobranca";
-import { linhasComplementarDaPrevia, type PreviaParaComparar } from "../calc/cobrancaPrevia";
+import { justificativaFolhaFinal, linhasComplementarDaPrevia, type PreviaParaComparar } from "../calc/cobrancaPrevia";
 import { calcularCobranca, formatarPercentualBr, somarCobranca, type DeducaoColaborador } from "../percentualCobranca";
 import { normalizaTexto } from "../text";
 
@@ -283,7 +283,9 @@ export function montarRelatorio(entrada: EntradaRelatorio): RelatorioDados {
   }
   if (entrada.previa) {
     const c = linhasComplementarDaPrevia(resumo.totalFatura, cobranca ? cobranca.cobrar : null, entrada.previa);
-    totais.push({ rotulo: c.rotuloPrevia, valor: c.previaCobrar }, { rotulo: c.rotuloComplementar, valor: c.complementar, destaque: true });
+    const justificativa = justificativaFolhaFinal(resumo.competencia, cobranca ? cobranca.cobrar : resumo.totalFatura, entrada.previa);
+    if (justificativa) totais.push(...justificativa.linhas);
+    else totais.push({ rotulo: c.rotuloPrevia, valor: c.previaCobrar }, { rotulo: c.rotuloComplementar, valor: c.complementar, destaque: true });
   }
 
   const r = sobre?.retencoes ?? resumo.retencoes;

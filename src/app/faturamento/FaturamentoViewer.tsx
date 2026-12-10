@@ -21,7 +21,7 @@ import {
   type DeducaoColaborador,
 } from "@/lib/percentualCobranca";
 import { calcularRetencoesSobreCobrado } from "@/lib/calc/retencoesCobranca";
-import { casarPreviasComCcustos, complementarDaPrevia, valorCobrarDoCcusto, type PreviaDoCcusto, type PreviaParaComparar } from "@/lib/calc/cobrancaPrevia";
+import { casarPreviasComCcustos, complementarDaPrevia, justificativaFolhaFinal, valorCobrarDoCcusto, type PreviaDoCcusto, type PreviaParaComparar } from "@/lib/calc/cobrancaPrevia";
 import { adiantamentoDoMesSeguinte, ehFolhaFinal, ehPrevia } from "@/lib/calc/tipoCompetencia";
 import type { CamposCompartilhados } from "@/lib/camposCompartilhados";
 import { useCamposCompartilhados } from "./useCamposCompartilhados";
@@ -512,6 +512,7 @@ function TotalsCard({
   // Grupo Chama: a Folha Final desconta o Adiantamento Folha + a Prévia da Folha, e o saldo é cobrado no Adiantamento Folha do mês seguinte.
   const folhaFinal = ehFolhaFinal(resumo.competencia);
   const adiantamentoSeguinte = adiantamentoDoMesSeguinte(resumo.competencia);
+  const justificativa = previaParaComparar ? justificativaFolhaFinal(resumo.competencia, valorCobrar, previaParaComparar) : null;
   return (
     <div className="rounded-lg border border-neutral-200 bg-white p-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -584,6 +585,19 @@ function TotalsCard({
               </dd>
             </div>
           </dl>
+          {justificativa && (
+            <div className="mt-3 rounded-md border border-sky-300 bg-white p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-sky-700">Justificativa do saldo da Folha Final</p>
+              <dl className="mt-2 flex flex-col gap-y-1">
+                {justificativa.linhas.map((l) => (
+                  <div key={l.rotulo} className={`flex items-baseline justify-between gap-4 py-0.5 ${l.destaque ? "border-t border-sky-200 pt-1.5" : ""}`}>
+                    <dt className={l.destaque ? "font-medium text-sky-900" : "text-sky-800"}>{l.rotulo}</dt>
+                    <dd className={`font-mono tabular-nums ${l.destaque ? `font-semibold ${l.valor >= 0 ? "text-sky-900" : "text-amber-700"}` : "text-sky-900"}`}>{fmt(l.valor)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          )}
           {folhaFinal && adiantamentoSeguinte && (
             <p className="mt-2 text-xs text-sky-800">
               Esse saldo é cobrado no <strong>{adiantamentoSeguinte}</strong>, junto com o Adiantamento do mês seguinte.

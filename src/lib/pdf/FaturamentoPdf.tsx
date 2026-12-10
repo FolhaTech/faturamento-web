@@ -3,7 +3,7 @@ import { PERCENTUAL_ISS_PADRAO, type RubricaSomada, type CcustoResumo } from "..
 import { formatarDataBr } from "../dataBr";
 import { tipoLabel } from "../export/relatorio";
 import { calcularRetencoesSobreCobrado } from "../calc/retencoesCobranca";
-import { linhasComplementarDaPrevia, type PreviaParaComparar } from "../calc/cobrancaPrevia";
+import { justificativaFolhaFinal, linhasComplementarDaPrevia, type PreviaParaComparar } from "../calc/cobrancaPrevia";
 import { calcularCobranca, formatarPercentualBr, somarCobranca, type DeducaoColaborador } from "../percentualCobranca";
 
 /** Admissão e rescisão de um colaborador (datas AAAA-MM-DD) pro PDF. */
@@ -144,6 +144,8 @@ function SummarySection({
   const cobranca = somaCobranca(resumo, deducoesCobranca);
   // Comparação com a Prévia (só no relatório da Folha inteira): Total fatura (com encargos) da Folha − Valor a cobrar da Prévia.
   const comparacao = previa ? linhasComplementarDaPrevia(resumo.totalFatura, cobranca ? cobranca.cobrar : null, previa) : null;
+  // Folha Final (Grupo Chama): a soma que justifica o saldo (Adiantamento Folha + Prévia da Folha x Folha Final).
+  const justificativa = previa ? justificativaFolhaFinal(resumo.competencia, cobranca ? cobranca.cobrar : resumo.totalFatura, previa) : null;
   // Com deduções por colaborador as retenções incidem sobre o valor a cobrar, e com base informada à mão sobre ela (não sobre o Total fatura); o líquido sai delas.
   // Um percentual de ISS digitado à mão troca os 2% padrão e o ISS resultante entra no total das retenções.
   const sobre = calcularRetencoesSobreCobrado(resumo, deducoesCobranca, baseRetencoesInformada, issPercentual);
@@ -191,7 +193,18 @@ function SummarySection({
               )}
             </>
           )}
-          {comparacao && (
+          {comparacao && justificativa && (
+            <>
+              <Text style={styles.sectionTitle}>Justificativa do saldo da Folha Final</Text>
+              {justificativa.linhas.map((l) => (
+                <View key={l.rotulo} style={l.destaque ? styles.summaryRowStrong : styles.summaryRow}>
+                  <Text style={l.destaque ? styles.summaryLabelStrong : styles.summaryLabel}>{l.rotulo}</Text>
+                  <Text style={l.destaque ? styles.summaryValueStrong : styles.summaryValue}>{fmt(l.valor)}</Text>
+                </View>
+              ))}
+            </>
+          )}
+          {comparacao && !justificativa && (
             <>
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryLabel}>{comparacao.rotuloPrevia}</Text>

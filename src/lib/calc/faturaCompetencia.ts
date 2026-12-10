@@ -10,7 +10,7 @@ import { calcularCobranca } from "../percentualCobranca";
 import type { CalculatedLine } from "./engine";
 import { runEngine } from "./engine";
 import { filtrarEventosExcluidos } from "./eventosExcluidos";
-import { competenciasDePreviaDaFolha, folhaFinalDoMesAnterior } from "./tipoCompetencia";
+import { competenciasDePreviaDaFolha, ehFolhaFinal, folhaFinalDoMesAnterior } from "./tipoCompetencia";
 
 /** Total fatura (NF) e Valor a cobrar de um Centro de Custo na Prévia — usados pra comparar Prévia x Folha (ver calcularPreviaTotalFaturaPorCcusto). */
 /**
@@ -114,6 +114,7 @@ function somarNoCcusto(alvo: PreviaTotalPorCcusto, mais: PreviaTotalPorCcusto): 
   const centavos = (n: number) => Math.round(n * 100) / 100;
   alvo.totalFatura = centavos(alvo.totalFatura + mais.totalFatura);
   alvo.valorCobrar = centavos((alvo.valorCobrar ?? alvo.totalFatura) + (mais.valorCobrar ?? mais.totalFatura));
+  alvo.origens = [...(alvo.origens ?? []), ...(mais.origens ?? [])];
   const colaboradores = new Map<number, PreviaColaborador>((alvo.colaboradores ?? []).map((c) => [c.matricula, { ...c }]));
   for (const c of mais.colaboradores ?? []) {
     const atual = colaboradores.get(c.matricula);
@@ -137,6 +138,7 @@ async function previaTotalDe(competenciaPrevia: string, usuarioEmail: string | n
       ccustoCodigo: r.ccustoCodigo,
       totalFatura: r.totalFatura,
       valorCobrar: valorCobrarDoCcusto(r, deducoes),
+      origens: [{ competencia: competenciaPrevia, valorCobrar: valorCobrarDoCcusto(r, deducoes) }],
       colaboradores: r.colaboradores.map((c) => {
         const d = deducoes.get(c.matricula);
         return { matricula: c.matricula, totalFatura: c.nf, valorCobrar: calcularCobranca(c.nf, d?.percentual ?? null, d?.adiantamento ?? 0).cobrar };
@@ -183,7 +185,8 @@ export async function saldoDaFolhaFinalAnterior(
  * por colaborador saem do mesmo estado da Prévia); sem Prévia ao vivo (foi apagada), fica a foto como está.
  */
 export async function resolverPreviaPorCcusto(competencia: string, usuarioEmail: string | null, congelada: PreviaTotalPorCcusto[] | null): Promise<PreviaTotalPorCcusto[]> {
-  if (congelada && congelada.every((p) => p.valorCobrar !== undefined && p.colaboradores !== undefined)) return congelada;
+  // Folha Final: a foto precisa trazer também de onde veio cada valor (origens) pra justificar a soma — senão recalcula ao vivo.
+  if (congelada && congelada.every((p) => p.valorCobrar !== undefined && p.colaboradores !== undefined && (p.origens !== undefined || !ehFolhaFinal(competencia)))) return congelada;
   const aoVivo = await calcularPreviaTotalFaturaPorCcusto(competencia, usuarioEmail);
   if (aoVivo.length > 0 || !congelada) return aoVivo;
   return congelada;
