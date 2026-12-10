@@ -1,6 +1,7 @@
 import { hojeSaoPaulo, saldoDiasFerias } from "../calc/diasFerias";
 import type { Sql, TransactionSql } from "postgres";
 import { CODIGO_AVISO_PREVIO } from "../calc/engine";
+import { ehPrevia } from "../calc/tipoCompetencia";
 import { getColaboradoresPorMatriculas } from "./colaboradores";
 import { listarDiasGozados } from "./diasFerias";
 import { ensureSchema, getDb } from "../db";
@@ -79,7 +80,7 @@ export async function consultarReservas(matricula: number) {
 
 export async function alterarReserva(matricula: number, competencia: string, acao: Acao, usuario: string) {
   const mes = mesReserva(competencia);
-  if (mes === null || competencia.endsWith(" (Prévia)")) throw new ErroReserva("Competência inválida.");
+  if (mes === null || ehPrevia(competencia)) throw new ErroReserva("Competência inválida.");
   await ensureSchema();
   return getDb().begin(async (sql) => {
     const [colaborador] = await sql<{ admissao: string | null; data_demissao: string | null; cod_servico: number | null }[]>`
@@ -304,7 +305,7 @@ async function listarBaseReservas(sql: Sql | TransactionSql, matricula: number) 
       WITH fechamentos AS (
         SELECT DISTINCT ON (left(competencia, 7)) competencia, lines
         FROM faturas_salvas
-        WHERE NOT descartada AND competencia NOT LIKE '% (Prévia)'
+        WHERE NOT descartada AND competencia NOT LIKE '% (Prévia)' AND competencia NOT LIKE '% (Adiantamento Folha)' AND competencia NOT LIKE '% (Prévia da Folha)'
         ORDER BY left(competencia, 7), (competencia LIKE '% (Folha)') DESC, salvo_em DESC, id DESC
       )
       SELECT f.competencia, SUM((item->>'base')::double precision) AS aviso
@@ -325,7 +326,7 @@ async function listarBaseReservas(sql: Sql | TransactionSql, matricula: number) 
   const mesesDaFolha = new Set<number>();
   for (const p of provisoes) {
     const mes = mesReserva(p.competencia);
-    if (mes === null || p.competencia.endsWith(" (Prévia)") || mesesDaFolha.has(mes)) continue;
+    if (mes === null || ehPrevia(p.competencia) || mesesDaFolha.has(mes)) continue;
     mesesDaFolha.add(mes);
     const confirmada = porMes.get(mes);
     porMes.set(mes, {

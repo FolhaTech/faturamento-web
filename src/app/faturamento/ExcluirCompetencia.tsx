@@ -2,12 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { rotuloDoTipo } from "@/lib/calc/tipoCompetencia";
 
 /** "10/2026 (Folha)" -> "Folha"; "10/2026 (Prévia)" -> "Prévia"; qualquer outra -> "competência". */
 function tipoDaCompetencia(competencia: string): string {
-  if (competencia.endsWith(" (Folha)")) return "Folha";
-  if (competencia.endsWith(" (Prévia)")) return "Prévia";
-  return "competência";
+  return rotuloDoTipo(competencia);
 }
 
 /**

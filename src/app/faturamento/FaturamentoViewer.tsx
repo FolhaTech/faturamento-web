@@ -22,7 +22,7 @@ import {
 } from "@/lib/percentualCobranca";
 import { calcularRetencoesSobreCobrado } from "@/lib/calc/retencoesCobranca";
 import { casarPreviasComCcustos, complementarDaPrevia, valorCobrarDoCcusto, type PreviaDoCcusto, type PreviaParaComparar } from "@/lib/calc/cobrancaPrevia";
-import { ehPrevia } from "@/lib/calc/tipoCompetencia";
+import { adiantamentoDoMesSeguinte, ehFolhaFinal, ehPrevia } from "@/lib/calc/tipoCompetencia";
 import type { CamposCompartilhados } from "@/lib/camposCompartilhados";
 import { useCamposCompartilhados } from "./useCamposCompartilhados";
 import { RegimeColaborador, type TomadorOpcao } from "./RegimeColaborador";
@@ -58,6 +58,7 @@ export function FaturamentoViewer({
   camposIniciais,
   tomadoresOpcoes,
   previaTotalFaturaPorCcusto,
+  saldoFolhaFinal,
   eventosExcluidos,
 }: {
   resumos: CcustoResumo[];
@@ -85,6 +86,8 @@ export function FaturamentoViewer({
   tomadoresOpcoes: TomadorOpcao[];
   /** Total fatura (NF) e Valor a cobrar (soma por colaborador) já cobrados na Prévia do mesmo mês, por Centro de Custo — vazio quando a competência atual não é uma Folha ou não tem Prévia correspondente. Ver page.tsx. */
   previaTotalFaturaPorCcusto: PreviaDoCcusto[];
+  /** Grupo Chama, no Adiantamento Folha: saldo da Folha Final do mês anterior por centro de custo, cobrado junto com este Adiantamento. null nos demais tipos. */
+  saldoFolhaFinal: { folhaFinal: string; porCcusto: { ccustoCodigo: string; saldo: number }[] } | null;
   /** Eventos excluídos manualmente da fatura, por colaborador (ver eventosExcluidos.ts) — usado só pro painel de restaurar, o cálculo já vem sem eles. */
   eventosExcluidos: { matricula: number; evento: string }[];
 }) {
@@ -305,7 +308,7 @@ export function FaturamentoViewer({
             {compartilhados.estado === "erro" && <span className="text-xs font-medium text-red-700">Não consegui salvar — tentando de novo…</span>}
           </div>
         )}
-        {resumo && previaDoCcusto !== null && (
+        {resumo && previaDoCcusto !== null && !ehFolhaFinal(resumo.competencia) && (
           <a
             href={`/api/faturamento/export-comparativo?competencia=${encodeURIComponent(resumo.competencia)}&ccusto=${encodeURIComponent(resumo.ccustoCodigo)}${new URLSearchParams(filtrosQuery).get("aoVivo") === "1" ? "&aoVivo=1" : ""}`}
             className="flex items-center gap-2 rounded-md bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
@@ -342,6 +345,7 @@ export function FaturamentoViewer({
             resumo={resumo}
             regimeLabel={regimeLabel}
             previaParaComparar={previaDoCcusto}
+            saldoAnterior={saldoFolhaFinal ? { competencia: saldoFolhaFinal.folhaFinal, valor: saldoFolhaFinal.porCcusto.find((p) => p.ccustoCodigo === resumo.ccustoCodigo)?.saldo ?? 0 } : null}
             ehPrevia={previa}
             percentualFatura={percentualFatura}
             percentualFaturaTexto={percentualFaturaTexto}
@@ -422,6 +426,7 @@ function TotalsCard({
   resumo,
   regimeLabel,
   previaParaComparar,
+  saldoAnterior,
   ehPrevia: competenciaEPrevia,
   percentualFatura,
   percentualFaturaTexto,
@@ -439,6 +444,8 @@ function TotalsCard({
   regimeLabel: string | null;
   /** Total fatura (NF) e Valor a cobrar (soma por colaborador) já cobrados na Prévia do mesmo mês — null quando não há Prévia correspondente pra comparar (ver FaturamentoViewer). */
   previaParaComparar: PreviaParaComparar | null;
+  /** Adiantamento Folha (Grupo Chama): saldo da Folha Final do mês anterior deste centro de custo, que entra no total a cobrar. null nos demais tipos. */
+  saldoAnterior: { competencia: string; valor: number } | null;
   /** A competência mostrada é uma Prévia: mostra o campo "% a deduzir do Total fatura". */
   ehPrevia: boolean;
   /** % a deduzir do Total fatura (Prévia) digitado neste centro de custo — null = vazio/inválido. */
@@ -502,6 +509,9 @@ function TotalsCard({
   // foi cobrado na Prévia — o "Valor a cobrar (soma por colaborador)" dela, e não o Total fatura dela.
   const valorCobrar = valorCobrarDoCcusto(resumo, deducoes);
   const comparacao = previaParaComparar ? complementarDaPrevia(valorCobrar, previaParaComparar) : null;
+  // Grupo Chama: a Folha Final desconta o Adiantamento Folha + a Prévia da Folha, e o saldo é cobrado no Adiantamento Folha do mês seguinte.
+  const folhaFinal = ehFolhaFinal(resumo.competencia);
+  const adiantamentoSeguinte = adiantamentoDoMesSeguinte(resumo.competencia);
   return (
     <div className="rounded-lg border border-neutral-200 bg-white p-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -551,14 +561,14 @@ function TotalsCard({
       <CobrancaResumo resumo={resumo} deducoes={deducoes} onLimpar={onLimparDeducoes} />
       {comparacao != null && previaParaComparar != null && (
         <div className="mt-4 rounded-md border border-sky-200 bg-sky-50 p-3">
-          <p className="text-xs font-semibold uppercase tracking-wide text-sky-700">Comparação com a Prévia</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-sky-700">{folhaFinal ? "Comparação com o Adiantamento Folha e a Prévia da Folha" : "Comparação com a Prévia"}</p>
           <dl className="mt-2 grid grid-cols-1 gap-x-8 gap-y-1 sm:grid-cols-2">
             <div className="flex items-baseline justify-between py-0.5">
-              <dt className="text-sky-800">Total fatura na Prévia</dt>
+              <dt className="text-sky-800">{folhaFinal ? "Total fatura no Adiantamento Folha + Prévia da Folha" : "Total fatura na Prévia"}</dt>
               <dd className="font-mono tabular-nums text-sky-900">{fmt(previaParaComparar.totalFatura)}</dd>
             </div>
             <div className="flex items-baseline justify-between py-0.5">
-              <dt className="text-sky-800">Valor a cobrar (soma por colaborador) na Prévia</dt>
+              <dt className="text-sky-800">{folhaFinal ? "Valor a cobrar já cobrado no Adiantamento Folha + Prévia da Folha" : "Valor a cobrar (soma por colaborador) na Prévia"}</dt>
               <dd className="font-mono tabular-nums text-sky-900">{fmt(comparacao.previaCobrar)}</dd>
             </div>
             <div className="flex items-baseline justify-between py-0.5">
@@ -567,11 +577,31 @@ function TotalsCard({
             </div>
             <div className="flex items-baseline justify-between py-0.5">
               <dt className="font-medium text-sky-900">
-                {comparacao.complementar >= 0 ? "Complementar a cobrar" : "Complementar a creditar"} (Folha − Valor a cobrar da Prévia)
+                {comparacao.complementar >= 0 ? "Complementar a cobrar" : "Complementar a creditar"} ({folhaFinal ? "Folha Final − Adiantamento Folha − Prévia da Folha" : "Folha − Valor a cobrar da Prévia"})
               </dt>
               <dd className={`font-mono font-semibold tabular-nums ${comparacao.complementar >= 0 ? "text-sky-900" : "text-amber-700"}`}>
                 {fmt(comparacao.complementar)}
               </dd>
+            </div>
+          </dl>
+          {folhaFinal && adiantamentoSeguinte && (
+            <p className="mt-2 text-xs text-sky-800">
+              Esse saldo é cobrado no <strong>{adiantamentoSeguinte}</strong>, junto com o Adiantamento do mês seguinte.
+            </p>
+          )}
+        </div>
+      )}
+      {saldoAnterior && (
+        <div className="mt-4 rounded-md border border-sky-200 bg-sky-50 p-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-sky-700">Saldo da Folha Final do mês anterior</p>
+          <dl className="mt-2 grid grid-cols-1 gap-x-8 gap-y-1 sm:grid-cols-2">
+            <div className="flex items-baseline justify-between py-0.5">
+              <dt className="text-sky-800">Saldo de {saldoAnterior.competencia} (Folha Final − Adiantamento Folha − Prévia da Folha)</dt>
+              <dd className="font-mono tabular-nums text-sky-900">{fmt(saldoAnterior.valor)}</dd>
+            </div>
+            <div className="flex items-baseline justify-between py-0.5">
+              <dt className="font-medium text-sky-900">Total a cobrar neste Adiantamento (valor a cobrar + saldo)</dt>
+              <dd className="font-mono font-semibold tabular-nums text-sky-900">{fmt(valorCobrar + saldoAnterior.valor)}</dd>
             </div>
           </dl>
         </div>

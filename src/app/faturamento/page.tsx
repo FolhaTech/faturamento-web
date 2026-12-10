@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { getUsuarioAtual } from "@/lib/auth/sessao";
 import { aggregateByCcusto } from "@/lib/calc/aggregate";
-import { ordemCompetencia, separarTipoCompetencia } from "@/lib/calc/tipoCompetencia";
-import { carregarEngineLines, resolverPreviaPorCcusto, type PreviaTotalPorCcusto } from "@/lib/calc/faturaCompetencia";
+import { ehAdiantamento, ORDEM_TIPOS, ROTULO_TIPO, ordemCompetencia, separarTipoCompetencia, type TipoCompetencia } from "@/lib/calc/tipoCompetencia";
+import { carregarEngineLines, resolverPreviaPorCcusto, saldoDaFolhaFinalAnterior, type PreviaTotalPorCcusto } from "@/lib/calc/faturaCompetencia";
 import { filtrarLinesPorColaborador, type FiltrosColaborador } from "@/lib/calc/filtroColaboradores";
 import { camposVazios, type CamposCompartilhados } from "@/lib/camposCompartilhados";
 import { listCampos } from "@/lib/repo/camposFaturamento";
@@ -50,12 +50,12 @@ export default async function FaturamentoPage({ searchParams }: { searchParams: 
   // e sem link funcional no seletor abaixo.
   const competencias = (await listCompetencias()).filter((c) => c.trim() !== "");
   // Seletor agrupado: uma linha por mês, com Folha e Prévia (e o "sem tipo" das competências antigas) separadas. Mês mais novo primeiro; Folha antes da Prévia.
-  const gruposMap = new Map<string, { competencia: string; tipo: "folha" | "previa" | null }[]>();
+  const gruposMap = new Map<string, { competencia: string; tipo: TipoCompetencia | null }[]>();
   for (const c of competencias) {
     const { base, tipo } = separarTipoCompetencia(c);
     gruposMap.set(base, [...(gruposMap.get(base) ?? []), { competencia: c, tipo }]);
   }
-  const rankTipo = (t: "folha" | "previa" | null) => (t === "folha" ? 0 : t === "previa" ? 1 : 2);
+  const rankTipo = (t: TipoCompetencia | null) => (t === null ? ORDEM_TIPOS.length : ORDEM_TIPOS.indexOf(t));
   const gruposCompetencia = [...gruposMap]
     .map(([base, itens]) => ({ base, itens: itens.sort((a, b) => rankTipo(a.tipo) - rankTipo(b.tipo)) }))
     .sort((a, b) => (ordemCompetencia(b.base) ?? -1) - (ordemCompetencia(a.base) ?? -1) || b.base.localeCompare(a.base));
@@ -112,6 +112,8 @@ export default async function FaturamentoPage({ searchParams }: { searchParams: 
   // naquele momento em vez de recalcular — senão editar a Prévia depois mudaria sozinho um
   // complementar que já devia estar fechado.
   let previaTotalFaturaPorCcusto: PreviaTotalPorCcusto[] = [];
+  // Grupo Chama: no Adiantamento Folha, o saldo da Folha Final do mês anterior (Folha Final − Adiantamento − Prévia da Folha) que é cobrado junto.
+  let saldoFolhaFinal: Awaited<ReturnType<typeof saldoDaFolhaFinalAnterior>> = null;
   // Eventos excluídos manualmente da fatura, por colaborador (ver eventosExcluidos.ts) — já
   // somem do cálculo ao vivo (carregarEngineLines abaixo aplica o filtro), essa lista aqui é só
   // pra mostrar o painel de "excluídos" com opção de restaurar (ver FaturamentoViewer.tsx).
@@ -141,6 +143,13 @@ export default async function FaturamentoPage({ searchParams }: { searchParams: 
     resumos = aggregateByCcusto(lines, competenciaAtual);
 
     previaTotalFaturaPorCcusto = await resolverPreviaPorCcusto(competenciaAtual, usuarioEmail, previaCongelada);
+    if (ehAdiantamento(competenciaAtual)) {
+      saldoFolhaFinal = await saldoDaFolhaFinalAnterior(
+        competenciaAtual,
+        aoVivo ? null : usuarioEmail,
+        resumos.map((r) => ({ ccustoCodigo: r.ccustoCodigo, matriculas: r.colaboradores.map((c) => c.matricula) })),
+      );
+    }
     eventosExcluidos = await listEventosExcluidos(competenciaAtual);
     // % a deduzir, adiantamento e base das retenções digitados por qualquer usuário (compartilhados — ver useCamposCompartilhados).
     // Numa versão salva por outra pessoa (?versao=), os valores são os que foram guardados junto com ela (as versões de antes disso
@@ -260,7 +269,7 @@ export default async function FaturamentoPage({ searchParams }: { searchParams: 
                       c === competenciaAtual ? "bg-emerald-700 text-white" : "border border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50"
                     }`}
                   >
-                    {tipo === "folha" ? "Folha" : tipo === "previa" ? "Prévia" : "Sem tipo"}
+                    {tipo ? ROTULO_TIPO[tipo] : "Sem tipo"}
                     {minhasCompetenciasComFaturaSalva.has(c) && (
                       <span className={`ml-1.5 text-[10px] uppercase tracking-wide ${c === competenciaAtual ? "text-emerald-200" : "text-emerald-600"}`}>
                         salva
@@ -405,6 +414,7 @@ export default async function FaturamentoPage({ searchParams }: { searchParams: 
             camposIniciais={{ competencia: competenciaAtual ?? "", valores: camposIniciais, somenteLocal: Boolean(versaoDe) }}
             tomadoresOpcoes={tomadoresOpcoes}
             previaTotalFaturaPorCcusto={previaTotalFaturaPorCcusto}
+            saldoFolhaFinal={saldoFolhaFinal}
             eventosExcluidos={eventosExcluidos}
           />
         </>

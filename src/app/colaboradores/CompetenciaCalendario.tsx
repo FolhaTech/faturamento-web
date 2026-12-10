@@ -11,8 +11,8 @@ export interface MesDisponivel {
 }
 
 const MESES_ABREV = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
-const SUFIXOS_TIPO = [" (Prévia)", " (Folha)"];
-const TIPO_LABEL: Record<string, string> = { " (Prévia)": "Prévia", " (Folha)": "Folha", "": "Normal" };
+const SUFIXOS_TIPO = [" (Prévia da Folha)", " (Adiantamento Folha)", " (Folha Final)", " (Prévia)", " (Folha)"];
+const TIPO_LABEL: Record<string, string> = { " (Prévia)": "Prévia", " (Folha)": "Folha", " (Adiantamento Folha)": "Adiantamento Folha", " (Prévia da Folha)": "Prévia da Folha", " (Folha Final)": "Folha Final", "": "Normal" };
 
 /** "09/2026 (Prévia)" -> " (Prévia)"; "09/2026" (sem sufixo, competência antiga) -> "". */
 function sufixoTipo(raw: string): string {

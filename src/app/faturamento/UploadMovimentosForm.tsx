@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { ROTULO_TIPO, type TipoCompetencia } from "@/lib/calc/tipoCompetencia";
 import { sugestaoDeCcusto } from "@/lib/xlsx/ccustoDoNomeArquivo";
 
 interface CompetenciaComDados {
@@ -21,7 +22,7 @@ interface PendingConfirm {
 export function UploadMovimentosForm({ ccustosCadastrados }: { ccustosCadastrados: string[] }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
-  const [tipo, setTipo] = useState<"previa" | "folha">("previa");
+  const [tipo, setTipo] = useState<TipoCompetencia>("previa");
   // Competência escolhida pelo usuário (mês/ano, "AAAA-MM") — o sistema grava os lançamentos nesse mês, não no que vem na planilha.
   const [competenciaMes, setCompetenciaMes] = useState("");
   const [busy, setBusy] = useState(false);
@@ -147,15 +148,25 @@ export function UploadMovimentosForm({ ccustosCadastrados }: { ccustosCadastrado
           Prévia e Folha da mesma competência ficam salvas separadas — subir uma não apaga a outra, só substitui se
           reenviar o mesmo tipo de novo.
         </p>
-        <div className="flex gap-4">
-          <label className="flex items-center gap-1.5 text-sm text-neutral-700">
-            <input type="radio" name="tipoRadio" checked={tipo === "previa"} onChange={() => setTipo("previa")} />
-            Prévia (meio do mês)
-          </label>
-          <label className="flex items-center gap-1.5 text-sm text-neutral-700">
-            <input type="radio" name="tipoRadio" checked={tipo === "folha"} onChange={() => setTipo("folha")} />
-            Folha (fechamento)
-          </label>
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap gap-4">
+            {(["previa", "folha"] as const).map((t) => (
+              <label key={t} className="flex items-center gap-1.5 text-sm text-neutral-700">
+                <input type="radio" name="tipoRadio" checked={tipo === t} onChange={() => setTipo(t)} />
+                {t === "previa" ? "Prévia (meio do mês)" : "Folha (fechamento)"}
+              </label>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-4">
+            <span className="text-xs font-medium uppercase tracking-wide text-neutral-500">Grupo Chama:</span>
+            {(["adiantamento", "previa_folha", "folha_final"] as const).map((t) => (
+              <label key={t} className="flex items-center gap-1.5 text-sm text-neutral-700">
+                <input type="radio" name="tipoRadio" checked={tipo === t} onChange={() => setTipo(t)} />
+                {ROTULO_TIPO[t]}
+                {t === "folha_final" ? " (fechamento)" : ""}
+              </label>
+            ))}
+          </div>
         </div>
       </div>
 

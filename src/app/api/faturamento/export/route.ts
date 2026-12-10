@@ -5,7 +5,7 @@ import { getUsuarioAtual } from "@/lib/auth/sessao";
 import { aggregateByCcusto } from "@/lib/calc/aggregate";
 import { carregarEngineLines, resolverPreviaPorCcusto } from "@/lib/calc/faturaCompetencia";
 import { casarPreviasComCcustos } from "@/lib/calc/cobrancaPrevia";
-import { trocarTipoCompetencia } from "@/lib/calc/tipoCompetencia";
+import { competenciasDePreviaDaFolha } from "@/lib/calc/tipoCompetencia";
 import { filtrarLinesPorColaborador } from "@/lib/calc/filtroColaboradores";
 import { gerarExcel } from "@/lib/export/excel";
 import { montarRelatorio } from "@/lib/export/relatorio";
@@ -123,7 +123,7 @@ export async function GET(request: Request) {
   // colaborador (ou no PDF individual) o resumo é só um recorte e a comparação não faz sentido, então não entra.
   const semFiltros = !codEmp && !descricaoCargo && !descricaoDpto && !fpas && !colaborador;
   const previa =
-    semFiltros && trocarTipoCompetencia(competencia, "folha", "previa")
+    semFiltros && competenciasDePreviaDaFolha(competencia).length > 0
       ? (casarPreviasComCcustos(
           resumos.map((r) => ({ ccustoCodigo: r.ccustoCodigo, matriculas: r.colaboradores.map((c) => c.matricula) })),
           await resolverPreviaPorCcusto(competencia, usuario?.email ?? null, previaCongelada),

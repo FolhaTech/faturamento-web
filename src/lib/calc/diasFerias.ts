@@ -1,3 +1,4 @@
+import { ehPrevia } from "./tipoCompetencia";
 import { normalizaTexto } from "../text";
 import { mesReserva } from "./reservasFaturadas";
 
@@ -34,7 +35,7 @@ export function diasGozadosPorMes(linhas: { competencia: string; evento: string;
   const porMes = new Map<number, number>();
   for (const l of linhas) {
     const mes = mesReserva(l.competencia);
-    if (mes === null || l.competencia.endsWith(" (Prévia)") || !(l.ref > 0 && l.ref <= 31)) continue;
+    if (mes === null || ehPrevia(l.competencia) || !(l.ref > 0 && l.ref <= 31)) continue;
     const evento = normalizaTexto(l.evento);
     if (/\b(ABONO|TERCO|INDENIZAD\w*|PROPORCIONA\w*|VENCID\w*|ADIANTAMENTO|MEDIA\w*|DIFERENCA\w*|ENCARGO\w*)\b|1\s*\/\s*3/.test(evento)) continue;
     const unidade = normalizaTexto(l.forma ?? "");

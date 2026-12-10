@@ -17,13 +17,13 @@ interface SearchParams {
   competencia?: string;
 }
 
-const ORDEM_TIPO = [" (Folha)", " (Prévia)", ""];
+const ORDEM_TIPO = [" (Folha)", " (Folha Final)", " (Prévia)", " (Adiantamento Folha)", " (Prévia da Folha)", ""];
 
 /** Agrupa as competências (que podem ter sufixo de tipo — ver tipoCompetencia.ts) por Mês/Ano, pro calendário navegar por mês sem precisar saber de Prévia/Folha. */
 function agruparPorMes(competencias: string[]): MesDisponivel[] {
   const porBase = new Map<string, string[]>();
   for (const c of competencias) {
-    const base = c.replace(/\s*\((Prévia|Folha)\)$/, "");
+    const base = c.replace(/\s*\((Prévia|Folha|Folha Final|Adiantamento Folha|Prévia da Folha)\)$/, "");
     if (!/^\d{2}\/\d{4}$/.test(base)) continue;
     const arr = porBase.get(base) ?? [];
     arr.push(c);

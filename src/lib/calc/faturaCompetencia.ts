@@ -5,12 +5,12 @@ import { getFaturaSalvaDoUsuario, getFaturaSalvaPorId } from "../repo/faturasSal
 import { listEventosExcluidosKeys } from "../repo/eventosExcluidos";
 import { listMovimentosByCompetencia } from "../repo/movimentos";
 import { aggregateByCcusto } from "./aggregate";
-import { deducoesDoCcusto, valorCobrarDoCcusto, type PreviaDoCcusto } from "./cobrancaPrevia";
+import { casarPreviasComCcustos, complementarDaPrevia, deducoesDoCcusto, valorCobrarDoCcusto, type PreviaColaborador, type PreviaDoCcusto } from "./cobrancaPrevia";
 import { calcularCobranca } from "../percentualCobranca";
 import type { CalculatedLine } from "./engine";
 import { runEngine } from "./engine";
 import { filtrarEventosExcluidos } from "./eventosExcluidos";
-import { trocarTipoCompetencia } from "./tipoCompetencia";
+import { competenciasDePreviaDaFolha, folhaFinalDoMesAnterior } from "./tipoCompetencia";
 
 /** Total fatura (NF) e Valor a cobrar de um Centro de Custo na Prévia — usados pra comparar Prévia x Folha (ver calcularPreviaTotalFaturaPorCcusto). */
 /**
@@ -97,9 +97,33 @@ export async function carregarEngineLines(competencia: string, usuarioEmail: str
  * correspondente já enviada; nos demais casos retorna [].
  */
 export async function calcularPreviaTotalFaturaPorCcusto(competencia: string, usuarioEmail: string | null): Promise<PreviaTotalPorCcusto[]> {
-  const competenciaPrevia = trocarTipoCompetencia(competencia, "folha", "previa");
-  if (!competenciaPrevia) return [];
+  // Folha: a Prévia do mês. Folha Final (Grupo Chama): o Adiantamento Folha e a Prévia da Folha do mês, somados.
+  const resultado: PreviaTotalPorCcusto[] = [];
+  for (const competenciaPrevia of competenciasDePreviaDaFolha(competencia)) {
+    for (const p of await previaTotalDe(competenciaPrevia, usuarioEmail)) {
+      const igual = resultado.find((r) => r.ccustoCodigo === p.ccustoCodigo);
+      if (!igual) resultado.push(p);
+      else somarNoCcusto(igual, p);
+    }
+  }
+  return resultado;
+}
 
+/** Soma a cobrança `mais` (de outra competência já cobrada, ex.: a Prévia da Folha) na do mesmo centro de custo `alvo`. */
+function somarNoCcusto(alvo: PreviaTotalPorCcusto, mais: PreviaTotalPorCcusto): void {
+  const centavos = (n: number) => Math.round(n * 100) / 100;
+  alvo.totalFatura = centavos(alvo.totalFatura + mais.totalFatura);
+  alvo.valorCobrar = centavos((alvo.valorCobrar ?? alvo.totalFatura) + (mais.valorCobrar ?? mais.totalFatura));
+  const colaboradores = new Map<number, PreviaColaborador>((alvo.colaboradores ?? []).map((c) => [c.matricula, { ...c }]));
+  for (const c of mais.colaboradores ?? []) {
+    const atual = colaboradores.get(c.matricula);
+    colaboradores.set(c.matricula, atual ? { matricula: c.matricula, totalFatura: centavos(atual.totalFatura + c.totalFatura), valorCobrar: centavos(atual.valorCobrar + c.valorCobrar) } : { ...c });
+  }
+  alvo.colaboradores = [...colaboradores.values()];
+}
+
+/** Total fatura e Valor a cobrar, por Centro de Custo, de UMA competência já cobrada (Prévia, Adiantamento Folha ou Prévia da Folha). */
+async function previaTotalDe(competenciaPrevia: string, usuarioEmail: string | null): Promise<PreviaTotalPorCcusto[]> {
   const { lines } = await carregarEngineLines(competenciaPrevia, usuarioEmail);
   if (lines.length === 0) return [];
 
@@ -119,6 +143,38 @@ export async function calcularPreviaTotalFaturaPorCcusto(competencia: string, us
       }),
     };
   });
+}
+
+/**
+ * Grupo Chama: o saldo da Folha Final do mês anterior (Folha Final − Adiantamento Folha − Prévia da Folha, por centro de custo) que o Adiantamento
+ * Folha de `competencia` cobra junto. `ccustosAtuais` = os centros de custo do Adiantamento mostrado: o saldo vai pro que tem o mesmo código ou,
+ * se o nome mudou de um mês pro outro, pro que tem mais colaboradores em comum (mesma regra da Prévia — ver casarPreviasComCcustos).
+ * null quando `competencia` não é um Adiantamento Folha ou o mês anterior não tem Folha Final.
+ */
+export async function saldoDaFolhaFinalAnterior(
+  competencia: string,
+  usuarioEmail: string | null,
+  ccustosAtuais: { ccustoCodigo: string; matriculas: number[] }[],
+): Promise<{ folhaFinal: string; porCcusto: { ccustoCodigo: string; saldo: number }[] } | null> {
+  const folhaFinal = folhaFinalDoMesAnterior(competencia);
+  if (!folhaFinal) return null;
+  const { lines, previaTotalFaturaPorCcusto: congelada } = await carregarEngineLines(folhaFinal, usuarioEmail);
+  if (lines.length === 0) return null;
+
+  const campos = await listCampos(folhaFinal, false);
+  const resumos = aggregateByCcusto(lines, folhaFinal);
+  const jaCobrado = casarPreviasComCcustos(
+    resumos.map((r) => ({ ccustoCodigo: r.ccustoCodigo, matriculas: r.colaboradores.map((c) => c.matricula) })),
+    await resolverPreviaPorCcusto(folhaFinal, usuarioEmail, congelada),
+  );
+  const saldos: PreviaDoCcusto[] = resumos.map((r) => {
+    const valorCobrarFolha = valorCobrarDoCcusto(r, deducoesDoCcusto(r, campos, false));
+    const previa = jaCobrado.get(r.ccustoCodigo);
+    const saldo = previa ? complementarDaPrevia(valorCobrarFolha, previa).complementar : Math.round(valorCobrarFolha * 100) / 100;
+    return { ccustoCodigo: r.ccustoCodigo, totalFatura: saldo, valorCobrar: saldo, colaboradores: r.colaboradores.map((c) => ({ matricula: c.matricula, totalFatura: 0, valorCobrar: 0 })) };
+  });
+  const casados = casarPreviasComCcustos(ccustosAtuais, saldos);
+  return { folhaFinal, porCcusto: [...casados].map(([ccustoCodigo, v]) => ({ ccustoCodigo, saldo: v.valorCobrar ?? v.totalFatura })) };
 }
 
 /**

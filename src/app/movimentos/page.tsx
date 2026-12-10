@@ -1,3 +1,4 @@
+import { ORDEM_TIPOS, ROTULO_TIPO, separarTipoCompetencia } from "@/lib/calc/tipoCompetencia";
 import Link from "next/link";
 import { CCUSTO_SEM_CADASTRO } from "@/lib/calc/engine";
 import { getColaboradoresPorMatriculas } from "@/lib/repo/colaboradores";
@@ -10,19 +11,12 @@ export const dynamic = "force-dynamic";
 
 const SEM_TOMADOR = "Sem Tomador vinculado";
 
-const TIPO_LABEL: Record<string, string> = { previa: "Prévia", folha: "Folha", normal: "Normal" };
+const TIPO_LABEL: Record<string, string> = { ...ROTULO_TIPO, normal: "Normal" };
 
 /** "09/2026 (Prévia)" -> { base: "09/2026", tipo: "previa" } — mesmos sufixos de tipoCompetencia.ts. Competência antiga sem sufixo vira tipo "normal". null quando não bate com "MM/AAAA" (linha com erro de leitura antigo, já filtrada antes de chamar isso). */
 function parseCompetencia(raw: string): { base: string; tipo: string; mes: number; ano: number } | null {
-  let base = raw;
-  let tipo = "normal";
-  if (raw.endsWith(" (Prévia)")) {
-    base = raw.slice(0, -" (Prévia)".length);
-    tipo = "previa";
-  } else if (raw.endsWith(" (Folha)")) {
-    base = raw.slice(0, -" (Folha)".length);
-    tipo = "folha";
-  }
+  const { base, tipo: tipoMarcado } = separarTipoCompetencia(raw);
+  const tipo: string = tipoMarcado ?? "normal";
   const m = base.match(/^(\d{2})\/(\d{4})$/);
   if (!m) return null;
   return { base, tipo, mes: Number(m[1]), ano: Number(m[2]) };
@@ -51,7 +45,7 @@ export default async function MovimentosPage({ searchParams }: { searchParams: P
     entry.tipos.push({ tipo: parsed.tipo, raw, label: TIPO_LABEL[parsed.tipo] ?? parsed.tipo, qtd: contagens.get(raw) ?? 0 });
     mesesPorBase.set(parsed.base, entry);
   }
-  const ORDEM_TIPO = ["previa", "folha", "normal"];
+  const ORDEM_TIPO: string[] = [...ORDEM_TIPOS, "normal"];
   const meses: MesDisponivel[] = [...mesesPorBase.entries()]
     .sort(([, a], [, b]) => b.ano - a.ano || b.mes - a.mes)
     .map(([base, { mes, ano, tipos }]) => ({

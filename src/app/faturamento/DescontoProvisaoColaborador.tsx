@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { ehPrevia } from "@/lib/calc/tipoCompetencia";
 import { useEffect, useRef, useState } from "react";
 import { baseFeriasGozadas, creditoReserva, mesReserva, saldoReserva, PERIODO_FOLHA, type ReservaTipo } from "@/lib/calc/reservasFaturadas";
 import { hojeSaoPaulo, saldoDiasFerias, type DiasGozados } from "@/lib/calc/diasFerias";
@@ -35,7 +36,7 @@ export function DescontoProvisaoColaborador({ matricula, competencia, admissao =
   }, []);
   const diasDaFolha = dados?.diasGozados.find((d) => d.mes === (competencia ? mesReserva(competencia) : null))?.dias ?? 0;
   const mes = competencia ? mesReserva(competencia) : null;
-  const podeLancar = mes !== null && !competencia?.endsWith(" (Prévia)");
+  const podeLancar = mes !== null && !(competencia && ehPrevia(competencia));
   if (!podeLancar && !consultarSemFolha) return null;
   const mesDemissao = dataDemissao?.includes("-") ? dataDemissao.slice(5, 7) + "/" + dataDemissao.slice(0, 4) : dataDemissao?.slice(3);
   const rescisao = mes !== null && mesDemissao === exibirMes(mes);

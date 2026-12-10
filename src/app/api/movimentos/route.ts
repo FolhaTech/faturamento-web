@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getUsuarioAtual } from "@/lib/auth/sessao";
 import { aplicarAbatimentoFerias } from "@/lib/calc/abatimentoFerias";
 import { calcularLinesAoVivo } from "@/lib/calc/faturaCompetencia";
-import { aplicarTipoNaCompetencia } from "@/lib/calc/tipoCompetencia";
+import { aplicarTipoNaCompetencia, type TipoCompetencia } from "@/lib/calc/tipoCompetencia";
 import {
   getColaboradoresPorMatriculas,
   getTomadoresPorCcusto,
@@ -75,7 +75,8 @@ export async function POST(request: Request) {
   }
 
   const tipoRaw = formData.get("tipo");
-  const tipo: "previa" | "folha" = tipoRaw === "folha" ? "folha" : "previa";
+  const TIPOS_VALIDOS: TipoCompetencia[] = ["previa", "folha", "adiantamento", "previa_folha", "folha_final"];
+  const tipo: TipoCompetencia = TIPOS_VALIDOS.find((t) => t === tipoRaw) ?? "previa";
 
   const buffer = Buffer.from(await file.arrayBuffer());
 
@@ -318,7 +319,8 @@ export async function POST(request: Request) {
   // colaborador — grava o que o motor calculou pra cada matrícula nessa competência, mês a mês,
   // pra servir de base (soma do acumulado) num cálculo de rescisão depois (ver
   // provisoesMensais.ts). Roda DEPOIS de substituir os lançamentos, pra refletir o arquivo novo.
-  if (tipo === "folha") {
+  // Folha e Folha Final (fechamento): gravam as provisões e o valor de rescisão; as cobranças antecipadas (Prévia, Adiantamento, Prévia da Folha) não.
+  if (tipo === "folha" || tipo === "folha_final") {
     for (const competencia of competencias) {
       const { lines } = await calcularLinesAoVivo(competencia);
       const provisoesPorMatricula = new Map<number, { provFerias: number; prov13: number }>();
