@@ -1,6 +1,7 @@
 import type { CamposCompartilhados } from "../camposCompartilhados";
 import { deducoesDoCentroDeCusto, lerPercentual, somarCobranca, type DeducaoColaborador } from "../percentualCobranca";
 import type { CcustoResumo } from "./aggregate";
+import { rescisaoDoColaborador } from "./rescisao";
 import { adiantamentoDoMesSeguinte, ehFolhaFinal, percentualPadraoDaCompetencia, separarTipoCompetencia } from "./tipoCompetencia";
 
 /** Prévia de um Centro de Custo como fica guardada/mostrada na comparação com a Folha (ver calcularPreviaTotalFaturaPorCcusto). */
@@ -87,11 +88,20 @@ export function percentualFaturaDoCcusto(campos: CamposCompartilhados, ccustoCod
  */
 export function deducoesDoCcusto(resumo: CcustoResumo, campos: CamposCompartilhados, previa: boolean): Map<number, DeducaoColaborador> {
   const padrao = previa ? percentualFaturaDoCcusto(campos, resumo.ccustoCodigo, resumo.competencia) : null;
+  // Prévia: quem está com "sim" em descontarRescisao tem a rescisão dele descontada direto do valor a cobrar.
+  const rescisoes = new Map<number, number>();
+  if (previa) {
+    for (const c of resumo.colaboradores) {
+      const valor = campos.descontarRescisao[String(c.matricula)] === "sim" ? rescisaoDoColaborador(c) : 0;
+      if (valor > 0) rescisoes.set(c.matricula, valor);
+    }
+  }
   return deducoesDoCentroDeCusto(
     resumo.colaboradores.map((c) => c.matricula),
     campos.percentual,
     campos.adiantamento,
     padrao,
+    rescisoes,
   );
 }
 

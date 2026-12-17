@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
+import { rescisaoDoColaborador } from "@/lib/calc/rescisao";
 import { trechoCnpjDoCcusto } from "@/lib/calc/lojasChama";
 import { useRouter } from "next/navigation";
 import { PERCENTUAL_ISS_PADRAO, type CcustoResumo, type ColaboradorResumo, type RubricaSomada } from "@/lib/calc/aggregate";
@@ -108,6 +109,8 @@ export function FaturamentoViewer({
   const setPercentualColaborador = (matricula: number, novo: string) => compartilhados.alterar("percentual", String(matricula), novo);
   const limparPercentuais = (matriculas: number[]) => compartilhados.limpar("percentual", matriculas.map(String));
   const adiantamentosTexto = compartilhados.valores.adiantamento;
+  const descontarRescisaoTexto = compartilhados.valores.descontarRescisao;
+  const setDescontarRescisao = (matricula: number, sim: boolean) => compartilhados.alterar("descontarRescisao", String(matricula), sim ? "sim" : "");
   const setAdiantamentoColaborador = (matricula: number, novo: string) => compartilhados.alterar("adiantamento", String(matricula), novo);
   const limparAdiantamentos = (matriculas: number[]) => compartilhados.limpar("adiantamento", matriculas.map(String));
   // Base das retenções digitada à mão, por centro de custo (chave = código do centro de custo). > 0 vale; vazio/0/inválido = base calculada.
@@ -132,16 +135,23 @@ export function FaturamentoViewer({
   const percentualFatura = percentualFaturaTexto.trim() === "" ? percentualFaturaPadrao : lerPercentual(percentualFaturaTexto);
   const setPercentualFatura = (ccustoCodigoChave: string, novo: string) => compartilhados.alterar("percentualFatura", ccustoCodigoChave, novo);
   /** Quem tem alguma dedução (percentual > 0 — próprio ou o do centro de custo — e/ou adiantamento > 0) — base do card de totais. */
-  const deducoesDoCcusto = useMemo(
-    () =>
-      deducoesDoCentroDeCusto(
-        (resumo?.colaboradores ?? []).map((c) => c.matricula),
-        percentuaisTexto,
-        adiantamentosTexto,
-        percentualFatura,
-      ),
-    [resumo, percentuaisTexto, adiantamentosTexto, percentualFatura],
-  );
+  const deducoesDoCcusto = useMemo(() => {
+    // Prévia: rescisão do colaborador descontada direto do valor a cobrar ("Sim" na coluna Desc. rescisão).
+    const rescisoes = new Map<number, number>();
+    if (previa) {
+      for (const c of resumo?.colaboradores ?? []) {
+        const valor = descontarRescisaoTexto[String(c.matricula)] === "sim" ? rescisaoDoColaborador(c) : 0;
+        if (valor > 0) rescisoes.set(c.matricula, valor);
+      }
+    }
+    return deducoesDoCentroDeCusto(
+      (resumo?.colaboradores ?? []).map((c) => c.matricula),
+      percentuaisTexto,
+      adiantamentosTexto,
+      percentualFatura,
+      rescisoes,
+    );
+  }, [resumo, previa, percentuaisTexto, adiantamentosTexto, percentualFatura, descontarRescisaoTexto]);
   /** Parâmetros do link de PDF com as deduções (só as dos colaboradores pedidos; todos quando `somente` é omitido). */
   function paramsDeducoes(somente?: number | Set<number>): string {
     const partes: string[] = [];
@@ -388,6 +398,9 @@ export function FaturamentoViewer({
             onPercentualChange={setPercentualColaborador}
             adiantamentosTexto={adiantamentosTexto}
             onAdiantamentoChange={setAdiantamentoColaborador}
+            previa={previa}
+            descontarRescisaoTexto={descontarRescisaoTexto}
+            onDescontarRescisaoChange={setDescontarRescisao}
             hrefExportColaborador={hrefExportColaborador}
             hrefExportSelecionados={hrefExportSelecionados}
             competencia={resumo.competencia}
@@ -912,6 +925,9 @@ function ColaboradoresTable({
   onPercentualChange,
   adiantamentosTexto,
   onAdiantamentoChange,
+  previa,
+  descontarRescisaoTexto,
+  onDescontarRescisaoChange,
   hrefExportColaborador,
   hrefExportSelecionados,
   competencia,
@@ -935,6 +951,10 @@ function ColaboradoresTable({
   /** Adiantamento em reais digitado de cada colaborador (matrícula -> texto) e o setter — ver AdiantamentoInput. */
   adiantamentosTexto: Record<string, string>;
   onAdiantamentoChange: (matricula: number, novo: string) => void;
+  /** Competência de Prévia: habilita o "Sim/Não" que desconta a rescisão do colaborador direto no valor a cobrar. */
+  previa: boolean;
+  descontarRescisaoTexto: Record<string, string>;
+  onDescontarRescisaoChange: (matricula: number, sim: boolean) => void;
   /** Link do relatório individual de um colaborador (botões PDF / Word / Excel da linha dele). */
   hrefExportColaborador: (matricula: number, formato: FormatoExport) => string;
   /** Link do PDF único com os colaboradores selecionados na tabela. */
@@ -989,7 +1009,7 @@ function ColaboradoresTable({
         </div>
       </div>
       <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
-        <table className="w-full min-w-[1620px] text-sm">
+        <table className="w-full min-w-[1720px] text-sm">
           <thead className="bg-neutral-50 text-xs uppercase tracking-wide text-neutral-500">
             <tr>
               <Th>{""}</Th>
@@ -1005,6 +1025,7 @@ function ColaboradoresTable({
               <Th right>Nota Fiscal</Th>
               <Th right>% a deduzir</Th>
               <Th right>Adiantamento</Th>
+              <Th right>Desc. rescisão</Th>
               <Th right>Valor a cobrar</Th>
               <Th right>Deduzido</Th>
               <Th right>PDF</Th>
@@ -1017,8 +1038,11 @@ function ColaboradoresTable({
               const percentual = percentualEfetivo(percentualTexto, percentualPadrao);
               const adiantamentoTexto = adiantamentosTexto[String(c.matricula)] ?? "";
               const adiantamento = adiantamentoAtivo(adiantamentoTexto);
-              const cobranca = calcularCobranca(c.nf, percentual, adiantamento ?? 0);
-              const temDeducao = percentual !== null || adiantamento !== null;
+              const valorRescisao = previa ? rescisaoDoColaborador(c) : 0;
+              const descontaRescisao = valorRescisao > 0 && descontarRescisaoTexto[String(c.matricula)] === "sim";
+              const rescisaoDescontada = descontaRescisao ? valorRescisao : 0;
+              const cobranca = calcularCobranca(c.nf, percentual, (adiantamento ?? 0) + rescisaoDescontada);
+              const temDeducao = percentual !== null || adiantamento !== null || rescisaoDescontada > 0;
               // Adiantamento maior que o que sobra do total dele deixaria o valor a cobrar negativo — avisa no campo.
               const adiantamentoAlto = adiantamento !== null && cobranca.cobrar < 0;
               return (
@@ -1080,6 +1104,22 @@ function ColaboradoresTable({
                         onChange={(novo) => onAdiantamentoChange(c.matricula, novo)}
                       />
                     </Td>
+                    <Td right onClick={(e) => e.stopPropagation()}>
+                      {valorRescisao > 0 ? (
+                        <select
+                          value={descontaRescisao ? "sim" : "nao"}
+                          onChange={(e) => onDescontarRescisaoChange(c.matricula, e.target.value === "sim")}
+                          title={`Descontar a rescisão de ${c.nome} (${fmt(valorRescisao)}) direto do valor a cobrar da Prévia`}
+                          aria-label={`Descontar a rescisão de ${c.nome} na Prévia`}
+                          className={`rounded-md border px-1.5 py-1 text-sm ${descontaRescisao ? "border-emerald-400 bg-emerald-50 text-emerald-900" : "border-neutral-300 bg-white text-neutral-700"}`}
+                        >
+                          <option value="nao">Não</option>
+                          <option value="sim">Sim ({fmt(valorRescisao)})</option>
+                        </select>
+                      ) : (
+                        <span className="text-neutral-300">—</span>
+                      )}
+                    </Td>
                     <Td right mono>
                       {!temDeducao ? <span className="text-neutral-300">—</span> : <span className="font-semibold text-emerald-800">{fmt(cobranca.cobrar)}</span>}
                     </Td>
@@ -1114,7 +1154,7 @@ function ColaboradoresTable({
                   </tr>
                   {aberta && (
                     <tr>
-                      <td colSpan={16} className="bg-neutral-50 p-3">
+                      <td colSpan={17} className="bg-neutral-50 p-3">
                         <div className="flex flex-col gap-3">
                           <RegimeColaborador matricula={c.matricula} codServicoAtual={codServicoPorMatricula.get(c.matricula) ?? null} tomadores={tomadoresOpcoes} />
                           <DescontoProvisaoColaborador key={competencia} matricula={c.matricula} competencia={competencia} admissao={vinculoPorMatricula.get(c.matricula)?.admissao} dataDemissao={vinculoPorMatricula.get(c.matricula)?.dataDemissao} />

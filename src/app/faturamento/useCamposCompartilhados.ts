@@ -26,6 +26,7 @@ const CHAVE_ANTIGA: Record<Campo, string | null> = {
   base: "bases-retencoes",
   iss: null /* já nasceu compartilhado */,
   percentualFatura: null /* já nasceu compartilhado */,
+  descontarRescisao: null /* já nasceu compartilhado */,
 };
 
 export type EstadoSalvamento = "ok" | "salvando" | "erro";

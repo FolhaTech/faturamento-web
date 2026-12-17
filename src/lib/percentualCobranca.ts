@@ -140,11 +140,13 @@ export function deducoesDoCentroDeCusto(
   percentuaisTexto: Record<string, string>,
   adiantamentosTexto: Record<string, string>,
   percentualPadrao: number | null = null,
+  /** Rescisão descontada direto na Prévia (matrícula -> valor): entra na dedução do colaborador junto com o adiantamento. */
+  rescisoesDescontadas: Map<number, number> = new Map(),
 ): Map<number, DeducaoColaborador> {
   const resultado = new Map<number, DeducaoColaborador>();
   for (const matricula of matriculas) {
     const percentual = percentualEfetivo(percentuaisTexto[String(matricula)] ?? "", percentualPadrao);
-    const adiantamento = adiantamentoAtivo(adiantamentosTexto[String(matricula)] ?? "") ?? 0;
+    const adiantamento = arredonda((adiantamentoAtivo(adiantamentosTexto[String(matricula)] ?? "") ?? 0) + (rescisoesDescontadas.get(matricula) ?? 0));
     if (percentual !== null || adiantamento > 0) resultado.set(matricula, { percentual, adiantamento });
   }
   return resultado;

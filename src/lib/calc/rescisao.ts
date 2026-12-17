@@ -1,4 +1,5 @@
 import { normalizaTexto } from "../text";
+import type { RubricaSomada } from "./aggregate";
 import type { CalculatedLine } from "./engine";
 
 /** Campo do cadastro do colaborador (dados.valor_rescisao) onde fica guardado o valor da rescisão — ver salvarValoresRescisao em repo/colaboradores.ts. */
@@ -25,4 +26,12 @@ export function valoresRescisaoPorMatricula(lines: CalculatedLine[]): Map<number
     else resultado.delete(matricula);
   }
   return resultado;
+}
+
+/** Valor da rescisão de UM colaborador na fatura mostrada: soma da Despesa das rubricas de rescisão cobradas (mesmo critério de valoresRescisaoPorMatricula). */
+export function rescisaoDoColaborador(colaborador: { rubricas: RubricaSomada[] }): number {
+  let total = 0;
+  for (const r of colaborador.rubricas) if (r.trilha !== "excluido" && ehEventoDeRescisao(r.evento)) total += r.despesa;
+  const arredondado = Math.round(total * 100) / 100;
+  return arredondado > 0 ? arredondado : 0;
 }

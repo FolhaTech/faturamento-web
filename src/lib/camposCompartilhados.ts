@@ -9,9 +9,11 @@ import { ordemCompetencia } from "./calc/tipoCompetencia";
  * - percentualFatura: só nas competências de Prévia — % a deduzir do Total fatura (com encargos) do centro de custo (chave = código do
  *   centro de custo); vale como o "% a deduzir" de todo colaborador dele que não tem um percentual próprio (ver deducoesDoCentroDeCusto)
  *   e é herdado pelas Prévias seguintes (ver herdarPercentuaisFatura).
+ * - descontarRescisao: só nas competências de Prévia — "sim" quando a rescisão do colaborador (chave = matrícula) é descontada direto do valor a cobrar
+ *   da Prévia (ver rescisaoDoColaborador / deducoesDoCentroDeCusto);
  * Cada valor é o texto como foi digitado ("20,5", "1.500,00"); quem usa converte (lerPercentual, lerValorReais).
  */
-export const CAMPOS = ["percentual", "adiantamento", "base", "iss", "percentualFatura"] as const;
+export const CAMPOS = ["percentual", "adiantamento", "base", "iss", "percentualFatura", "descontarRescisao"] as const;
 export type Campo = (typeof CAMPOS)[number];
 
 export type Valores = Record<string, string>;
@@ -22,7 +24,7 @@ export function ehCampo(valor: unknown): valor is Campo {
 }
 
 export function camposVazios(): CamposCompartilhados {
-  return { percentual: {}, adiantamento: {}, base: {}, iss: {}, percentualFatura: {} };
+  return { percentual: {}, adiantamento: {}, base: {}, iss: {}, percentualFatura: {}, descontarRescisao: {} };
 }
 
 /**
