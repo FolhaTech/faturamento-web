@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
+import { trechoCnpjDoCcusto } from "@/lib/calc/lojasChama";
 import { useRouter } from "next/navigation";
 import { PERCENTUAL_ISS_PADRAO, type CcustoResumo, type ColaboradorResumo, type RubricaSomada } from "@/lib/calc/aggregate";
 import { normalizaTexto } from "@/lib/text";
@@ -527,7 +528,7 @@ function TotalsCard({
             {resumo.ccustoNome} — {resumo.competencia}
           </h2>
           <p className="text-xs text-neutral-400">
-            Tomador: {resumo.tomadorNome}
+            Tomador: {resumo.tomadorNome}{trechoCnpjDoCcusto(resumo.ccustoNome)}
             {regimeLabel && ` · Regime: ${regimeLabel}`}
           </p>
         </div>

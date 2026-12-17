@@ -1,4 +1,5 @@
 import { PERCENTUAL_ISS_PADRAO, type CcustoResumo, type RubricaSomada } from "../calc/aggregate";
+import { trechoCnpjDoCcusto } from "../calc/lojasChama";
 import { formatarDataBr } from "../dataBr";
 import { calcularRetencoesSobreCobrado } from "../calc/retencoesCobranca";
 import { justificativaFolhaFinal, linhasComplementarDaPrevia, PREVIA_VAZIA, type PreviaParaComparar } from "../calc/cobrancaPrevia";
@@ -320,7 +321,7 @@ export function montarRelatorio(entrada: EntradaRelatorio): RelatorioDados {
   return {
     eyebrow: `${colaboradorLabel ? "Relatório de Faturamento individual" : "Relatório de Faturamento"}${regimeLabel ? ` · ${regimeLabel}` : ""}`,
     titulo: colaboradorLabel ?? resumo.ccustoNome,
-    subtitulo: `${colaboradorLabel ? `${resumo.ccustoNome} · ` : ""}Tomador: ${resumo.tomadorNome} · Competência ${resumo.competencia}`,
+    subtitulo: `${colaboradorLabel ? `${resumo.ccustoNome} · ` : ""}Tomador: ${resumo.tomadorNome}${trechoCnpjDoCcusto(resumo.ccustoNome)} · Competência ${resumo.competencia}`,
     vinculo,
     geradoEm: new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(entrada.geradoEm ?? new Date()),
     qtdColaboradores: resumo.qtdColaboradores,

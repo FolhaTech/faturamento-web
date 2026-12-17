@@ -1,4 +1,5 @@
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { trechoCnpjDoCcusto } from "../calc/lojasChama";
 import { PERCENTUAL_ISS_PADRAO, type RubricaSomada, type CcustoResumo } from "../calc/aggregate";
 import { formatarDataBr } from "../dataBr";
 import { tipoLabel } from "../export/relatorio";
@@ -510,7 +511,7 @@ function PaginaFaturamento({
             </Text>
             <Text style={styles.title}>{colaboradorLabel ?? resumo.ccustoNome}</Text>
             <Text style={styles.subtitle}>
-              {colaboradorLabel ? `${resumo.ccustoNome} · ` : ""}Tomador: {resumo.tomadorNome} · Competência {resumo.competencia}
+              {colaboradorLabel ? `${resumo.ccustoNome} · ` : ""}Tomador: {resumo.tomadorNome}{trechoCnpjDoCcusto(resumo.ccustoNome)} · Competência {resumo.competencia}
             </Text>
             {vinculoIndividual && (
               <Text style={styles.subtitle}>
