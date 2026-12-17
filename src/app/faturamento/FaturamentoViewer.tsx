@@ -1009,7 +1009,7 @@ function ColaboradoresTable({
         </div>
       </div>
       <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
-        <table className="w-full min-w-[1720px] text-sm">
+        <table className="w-full min-w-[1620px] text-sm">
           <thead className="bg-neutral-50 text-xs uppercase tracking-wide text-neutral-500">
             <tr>
               <Th>{""}</Th>
@@ -1025,7 +1025,6 @@ function ColaboradoresTable({
               <Th right>Nota Fiscal</Th>
               <Th right>% a deduzir</Th>
               <Th right>Adiantamento</Th>
-              <Th right>Desc. rescisão</Th>
               <Th right>Valor a cobrar</Th>
               <Th right>Deduzido</Th>
               <Th right>PDF</Th>
@@ -1104,22 +1103,6 @@ function ColaboradoresTable({
                         onChange={(novo) => onAdiantamentoChange(c.matricula, novo)}
                       />
                     </Td>
-                    <Td right onClick={(e) => e.stopPropagation()}>
-                      {valorRescisao > 0 ? (
-                        <select
-                          value={descontaRescisao ? "sim" : "nao"}
-                          onChange={(e) => onDescontarRescisaoChange(c.matricula, e.target.value === "sim")}
-                          title={`Descontar a rescisão de ${c.nome} (${fmt(valorRescisao)}) direto do valor a cobrar da Prévia`}
-                          aria-label={`Descontar a rescisão de ${c.nome} na Prévia`}
-                          className={`rounded-md border px-1.5 py-1 text-sm ${descontaRescisao ? "border-emerald-400 bg-emerald-50 text-emerald-900" : "border-neutral-300 bg-white text-neutral-700"}`}
-                        >
-                          <option value="nao">Não</option>
-                          <option value="sim">Sim ({fmt(valorRescisao)})</option>
-                        </select>
-                      ) : (
-                        <span className="text-neutral-300">—</span>
-                      )}
-                    </Td>
                     <Td right mono>
                       {!temDeducao ? <span className="text-neutral-300">—</span> : <span className="font-semibold text-emerald-800">{fmt(cobranca.cobrar)}</span>}
                     </Td>
@@ -1154,9 +1137,17 @@ function ColaboradoresTable({
                   </tr>
                   {aberta && (
                     <tr>
-                      <td colSpan={17} className="bg-neutral-50 p-3">
+                      <td colSpan={16} className="bg-neutral-50 p-3">
                         <div className="flex flex-col gap-3">
                           <RegimeColaborador matricula={c.matricula} codServicoAtual={codServicoPorMatricula.get(c.matricula) ?? null} tomadores={tomadoresOpcoes} />
+                          {previa && (
+                            <DescontarRescisaoPrevia
+                              nome={c.nome}
+                              valorRescisao={rescisaoDoColaborador(c)}
+                              sim={descontarRescisaoTexto[String(c.matricula)] === "sim"}
+                              onChange={(sim) => onDescontarRescisaoChange(c.matricula, sim)}
+                            />
+                          )}
                           <DescontoProvisaoColaborador key={competencia} matricula={c.matricula} competencia={competencia} admissao={vinculoPorMatricula.get(c.matricula)?.admissao} dataDemissao={vinculoPorMatricula.get(c.matricula)?.dataDemissao} />
                           <RubricasTable
                             rubricas={c.rubricas}
@@ -1186,6 +1177,32 @@ function ColaboradoresTable({
 }
 
 /** Percentual da Nota Fiscal do colaborador a DEDUZIR (ex.: 20) — 0 ou vazio deixa o valor normal; o valor a cobrar e o deduzido saem ao lado e vão no PDF; lembrado neste navegador. */
+/** Prévia, dentro do colaborador: "Sim" desconta a rescisão dele direto do valor a cobrar da Prévia. */
+function DescontarRescisaoPrevia({ nome, valorRescisao, sim, onChange }: { nome: string; valorRescisao: number; sim: boolean; onChange: (sim: boolean) => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2">
+      <label className="flex items-center gap-2 text-xs font-medium text-emerald-900">
+        Descontar a rescisão na Prévia
+        <select
+          value={sim ? "sim" : "nao"}
+          onChange={(e) => onChange(e.target.value === "sim")}
+          disabled={valorRescisao <= 0}
+          aria-label={`Descontar a rescisão de ${nome} na Prévia`}
+          className="rounded-md border border-neutral-300 bg-white px-2 py-1 text-sm font-normal text-neutral-900 disabled:bg-neutral-100 disabled:text-neutral-400"
+        >
+          <option value="nao">Não</option>
+          <option value="sim">Sim</option>
+        </select>
+      </label>
+      <span className="text-xs text-emerald-900">
+        {valorRescisao > 0
+          ? `Rescisão cobrada: ${fmt(valorRescisao)} — com "Sim" esse valor sai do valor a cobrar dele nesta Prévia.`
+          : "Este colaborador não tem rescisão cobrada nesta competência."}
+      </span>
+    </div>
+  );
+}
+
 function PercentualInput({ texto, invalido, placeholder, onChange }: { texto: string; invalido: boolean; placeholder?: string; onChange: (novo: string) => void }) {
   return (
     <span className="inline-flex items-center gap-1">
