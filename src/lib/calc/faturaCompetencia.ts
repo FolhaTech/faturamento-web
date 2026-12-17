@@ -1,6 +1,8 @@
 import { sincronizarCreditosFeriasDaFolha } from "../repo/reservasFaturadas";
 import type { CamposCompartilhados } from "../camposCompartilhados";
 import { listCampos } from "../repo/camposFaturamento";
+import { getColaboradoresPorMatriculas } from "../repo/colaboradores";
+import { CAMPO_VALOR_RESCISAO } from "./rescisao";
 import { getFaturaSalvaDoUsuario, getFaturaSalvaPorId } from "../repo/faturasSalvas";
 import { listEventosExcluidosKeys } from "../repo/eventosExcluidos";
 import { listMovimentosByCompetencia } from "../repo/movimentos";
@@ -132,8 +134,15 @@ async function previaTotalDe(competenciaPrevia: string, usuarioEmail: string | n
   // uma versão salva de antes de o % existir.
   const camposPrevia = await listCampos(competenciaPrevia);
   const resumosPrevia = aggregateByCcusto(lines, competenciaPrevia);
+  // Rescisão do cadastro (campo "Rescisão") dos colaboradores da Prévia — usada quando "Descontar a rescisão na Prévia" está em Sim.
+  const cadastro = await getColaboradoresPorMatriculas([...new Set(resumosPrevia.flatMap((r) => r.colaboradores.map((c) => c.matricula)))]);
+  const rescisaoCadastro = new Map<number, number>();
+  for (const [matricula, c] of cadastro) {
+    const v = Number(c.dados[CAMPO_VALOR_RESCISAO]);
+    if (Number.isFinite(v) && v > 0) rescisaoCadastro.set(matricula, v);
+  }
   return resumosPrevia.map((r) => {
-    const deducoes = deducoesDoCcusto(r, camposPrevia, true);
+    const deducoes = deducoesDoCcusto(r, camposPrevia, true, rescisaoCadastro);
     return {
       ccustoCodigo: r.ccustoCodigo,
       totalFatura: r.totalFatura,

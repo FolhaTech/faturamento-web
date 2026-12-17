@@ -46,6 +46,8 @@ export interface VinculoColaborador {
   admissao: string | null;
   dataDemissao: string | null;
   motivoDemissao: string | null;
+  /** Valor da rescisão do cadastro (campo "Rescisão", gravado pela Folha) — base do "Descontar a rescisão na Prévia". */
+  valorRescisao?: number | null;
 }
 
 export function FaturamentoViewer({
@@ -135,12 +137,13 @@ export function FaturamentoViewer({
   const percentualFatura = percentualFaturaTexto.trim() === "" ? percentualFaturaPadrao : lerPercentual(percentualFaturaTexto);
   const setPercentualFatura = (ccustoCodigoChave: string, novo: string) => compartilhados.alterar("percentualFatura", ccustoCodigoChave, novo);
   /** Quem tem alguma dedução (percentual > 0 — próprio ou o do centro de custo — e/ou adiantamento > 0) — base do card de totais. */
+  const rescisaoCadastro = useMemo(() => new Map(colaboradoresVinculo.map((v) => [v.matricula, v.valorRescisao ?? 0] as const)), [colaboradoresVinculo]);
   const deducoesDoCcusto = useMemo(() => {
     // Prévia: rescisão do colaborador descontada direto do valor a cobrar ("Sim" na coluna Desc. rescisão).
     const rescisoes = new Map<number, number>();
     if (previa) {
       for (const c of resumo?.colaboradores ?? []) {
-        const valor = descontarRescisaoTexto[String(c.matricula)] === "sim" ? rescisaoDoColaborador(c) : 0;
+        const valor = descontarRescisaoTexto[String(c.matricula)] === "sim" ? rescisaoDoColaborador(c, rescisaoCadastro.get(c.matricula) ?? null) : 0;
         if (valor > 0) rescisoes.set(c.matricula, valor);
       }
     }
@@ -151,7 +154,7 @@ export function FaturamentoViewer({
       percentualFatura,
       rescisoes,
     );
-  }, [resumo, previa, percentuaisTexto, adiantamentosTexto, percentualFatura, descontarRescisaoTexto]);
+  }, [resumo, previa, percentuaisTexto, adiantamentosTexto, percentualFatura, descontarRescisaoTexto, rescisaoCadastro]);
   /** Parâmetros do link de PDF com as deduções (só as dos colaboradores pedidos; todos quando `somente` é omitido). */
   function paramsDeducoes(somente?: number | Set<number>): string {
     const partes: string[] = [];
@@ -1037,7 +1040,7 @@ function ColaboradoresTable({
               const percentual = percentualEfetivo(percentualTexto, percentualPadrao);
               const adiantamentoTexto = adiantamentosTexto[String(c.matricula)] ?? "";
               const adiantamento = adiantamentoAtivo(adiantamentoTexto);
-              const valorRescisao = previa ? rescisaoDoColaborador(c) : 0;
+              const valorRescisao = previa ? rescisaoDoColaborador(c, vinculoPorMatricula.get(c.matricula)?.valorRescisao ?? null) : 0;
               const descontaRescisao = valorRescisao > 0 && descontarRescisaoTexto[String(c.matricula)] === "sim";
               const rescisaoDescontada = descontaRescisao ? valorRescisao : 0;
               const cobranca = calcularCobranca(c.nf, percentual, (adiantamento ?? 0) + rescisaoDescontada);
@@ -1143,7 +1146,7 @@ function ColaboradoresTable({
                           {previa && (
                             <DescontarRescisaoPrevia
                               nome={c.nome}
-                              valorRescisao={rescisaoDoColaborador(c)}
+                              valorRescisao={rescisaoDoColaborador(c, vinculoPorMatricula.get(c.matricula)?.valorRescisao ?? null)}
                               sim={descontarRescisaoTexto[String(c.matricula)] === "sim"}
                               onChange={(sim) => onDescontarRescisaoChange(c.matricula, sim)}
                             />
@@ -1196,8 +1199,8 @@ function DescontarRescisaoPrevia({ nome, valorRescisao, sim, onChange }: { nome:
       </label>
       <span className="text-xs text-emerald-900">
         {valorRescisao > 0
-          ? `Rescisão cobrada: ${fmt(valorRescisao)} — com "Sim" esse valor sai do valor a cobrar dele nesta Prévia.`
-          : "Este colaborador não tem rescisão cobrada nesta competência."}
+          ? `Rescisão: ${fmt(valorRescisao)} (valor do campo Rescisão do colaborador) — com "Sim" ele sai do valor a cobrar dele nesta Prévia.`
+          : "Este colaborador não tem valor de Rescisão (nem cobrado nesta competência, nem no cadastro)."}
       </span>
     </div>
   );

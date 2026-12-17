@@ -28,8 +28,13 @@ export function valoresRescisaoPorMatricula(lines: CalculatedLine[]): Map<number
   return resultado;
 }
 
-/** Valor da rescisão de UM colaborador na fatura mostrada: soma da Despesa das rubricas de rescisão cobradas (mesmo critério de valoresRescisaoPorMatricula). */
-export function rescisaoDoColaborador(colaborador: { rubricas: RubricaSomada[] }): number {
+/**
+ * Valor da rescisão de UM colaborador que o "Descontar a rescisão na Prévia" tira do valor a cobrar: o MESMO valor do campo "Rescisão" do
+ * cadastro do colaborador (`cadastro`, gravado pela Folha). Só se o cadastro não tiver valor cai pra soma da Despesa das rubricas de rescisão
+ * cobradas na fatura mostrada (mesmo critério de valoresRescisaoPorMatricula).
+ */
+export function rescisaoDoColaborador(colaborador: { rubricas: RubricaSomada[] }, cadastro: number | null = null): number {
+  if (cadastro !== null && cadastro > 0) return Math.round(cadastro * 100) / 100;
   let total = 0;
   for (const r of colaborador.rubricas) if (r.trilha !== "excluido" && ehEventoDeRescisao(r.evento)) total += r.despesa;
   const arredondado = Math.round(total * 100) / 100;

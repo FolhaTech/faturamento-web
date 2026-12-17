@@ -178,6 +178,7 @@ export default async function FaturamentoPage({ searchParams }: { searchParams: 
       admissao: c?.admissao ?? null,
       dataDemissao: c?.dataDemissao ?? null,
       motivoDemissao: c?.dados.motivo_demissao ? String(c.dados.motivo_demissao) : null,
+      valorRescisao: Number(c?.dados.valor_rescisao) > 0 ? Number(c?.dados.valor_rescisao) : null,
     };
   });
   const colaboradoresTomador = matriculasNaTela.map((matricula) => ({ matricula, codServico: colaboradoresPorMatricula.get(matricula)?.codServico ?? null }));
