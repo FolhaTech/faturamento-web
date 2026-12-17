@@ -29,9 +29,9 @@ export function valoresRescisaoPorMatricula(lines: CalculatedLine[]): Map<number
 }
 
 /**
- * Valor da rescisão de UM colaborador que o "Descontar a rescisão na Prévia" tira do valor a cobrar: o MESMO valor do campo "Rescisão" do
- * cadastro do colaborador (`cadastro`, gravado pela Folha). Só se o cadastro não tiver valor cai pra soma da Despesa das rubricas de rescisão
- * cobradas na fatura mostrada (mesmo critério de valoresRescisaoPorMatricula).
+ * Valor da rescisão de UM colaborador que o "Descontar a rescisão na Prévia" tira do valor a cobrar: o "Subtotal desconto" da Rescisão dele (Desc. Férias +
+ * Desc. 13º, ver somaDescontosRescisaoPorMatriculas), passado em `cadastro`. Só sem esse valor cai pra soma da Despesa das rubricas de rescisão cobradas na
+ * fatura mostrada (mesmo critério de valoresRescisaoPorMatricula).
  */
 export function rescisaoDoColaborador(colaborador: { rubricas: RubricaSomada[] }, cadastro: number | null = null): number {
   if (cadastro !== null && cadastro > 0) return Math.round(cadastro * 100) / 100;

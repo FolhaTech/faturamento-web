@@ -170,3 +170,26 @@ export async function getDescontoSaldoPorMatriculaECompetencia(matricula: number
   }
   return porTipo;
 }
+
+/**
+ * "Subtotal desconto" da Rescisão de cada colaborador (Desc. Férias + Desc. 13º da tela de Rescisão do colaborador): soma, em qualquer competência, dos descontos
+ * de saldo de férias/13º lançados na ficha e dos créditos da reserva da Folha — as mesmas duas fontes de listarDescontosEfetivosDoColaborador. Só devolve quem tem valor.
+ */
+export async function somaDescontosRescisaoPorMatriculas(matriculas: number[]): Promise<Map<number, number>> {
+  const unicos = [...new Set(matriculas)];
+  const resultado = new Map<number, number>();
+  if (unicos.length === 0) return resultado;
+  await ensureSchema();
+  const sql = getDb();
+  const rows = await sql<{ matricula: number; total: number }[]>`SELECT matricula, SUM(valor)::double precision AS total FROM (
+      SELECT d.matricula, ABS(d.valor) AS valor FROM descontos_saldo d WHERE d.matricula IN ${sql(unicos)} AND d.tipo IN ('ferias', 'terco')
+      UNION ALL
+      SELECT r.matricula, ABS(r.valor) / 100.0::double precision FROM reservas_creditos r WHERE r.matricula IN ${sql(unicos)} AND r.tipo IN ('ferias', 'terco') AND r.retirado_em IS NULL
+        AND EXISTS (SELECT 1 FROM colaboradores c WHERE c.matricula = r.matricula AND c.cod_servico = r.tomador)
+    ) t GROUP BY matricula`;
+  for (const r of rows) {
+    const v = Math.round(r.total * 100) / 100;
+    if (v > 0) resultado.set(r.matricula, v);
+  }
+  return resultado;
+}

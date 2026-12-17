@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { somaDescontosRescisaoPorMatriculas } from "@/lib/repo/descontosSaldo";
 import { getUsuarioAtual } from "@/lib/auth/sessao";
 import { aggregateByCcusto } from "@/lib/calc/aggregate";
 import { ehAdiantamento, ORDEM_TIPOS, ROTULO_TIPO, ordemCompetencia, separarTipoCompetencia, type TipoCompetencia } from "@/lib/calc/tipoCompetencia";
@@ -171,6 +172,7 @@ export default async function FaturamentoPage({ searchParams }: { searchParams: 
     .filter((t) => t.pendente)
     .map((t) => ({ codigo: t.codigo, nome: t.nome, grossUp: t.grossUp, grossUpOperacao: t.grossUpOperacao }));
   // Admissão e rescisão (planilha mensal "Empregados em Excel", ver UploadEmpregadosForm) — mostradas no detalhamento por colaborador.
+  const rescisaoPorMatricula = await somaDescontosRescisaoPorMatriculas(matriculasNaTela);
   const colaboradoresVinculo: VinculoColaborador[] = matriculasNaTela.map((matricula) => {
     const c = colaboradoresPorMatricula.get(matricula);
     return {
@@ -178,7 +180,7 @@ export default async function FaturamentoPage({ searchParams }: { searchParams: 
       admissao: c?.admissao ?? null,
       dataDemissao: c?.dataDemissao ?? null,
       motivoDemissao: c?.dados.motivo_demissao ? String(c.dados.motivo_demissao) : null,
-      valorRescisao: Number(c?.dados.valor_rescisao) > 0 ? Number(c?.dados.valor_rescisao) : null,
+      valorRescisao: rescisaoPorMatricula.get(matricula) ?? null,
     };
   });
   const colaboradoresTomador = matriculasNaTela.map((matricula) => ({ matricula, codServico: colaboradoresPorMatricula.get(matricula)?.codServico ?? null }));

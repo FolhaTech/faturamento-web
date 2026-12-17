@@ -1199,8 +1199,8 @@ function DescontarRescisaoPrevia({ nome, valorRescisao, sim, onChange }: { nome:
       </label>
       <span className="text-xs text-emerald-900">
         {valorRescisao > 0
-          ? `Rescisão: ${fmt(valorRescisao)} (valor do campo Rescisão do colaborador) — com "Sim" ele sai do valor a cobrar dele nesta Prévia.`
-          : "Este colaborador não tem valor de Rescisão (nem cobrado nesta competência, nem no cadastro)."}
+          ? `Rescisão: ${fmt(valorRescisao)} (Subtotal desconto da Rescisão do colaborador: Desc. Férias + Desc. 13º) — com "Sim" ele sai do valor a cobrar dele nesta Prévia.`
+          : "Este colaborador não tem valor de Rescisão (Subtotal desconto da Rescisão)."}
       </span>
     </div>
   );
