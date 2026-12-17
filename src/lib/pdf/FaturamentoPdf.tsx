@@ -129,6 +129,16 @@ function somaCobranca(resumo: CcustoResumo, deducoes: Map<number, DeducaoColabor
   return somarCobranca(resumo.colaboradores, deducoes);
 }
 
+/** Quebra as linhas da justificativa em um grupo por etapa (cada título abre um grupo) pra caberem lado a lado no resumo. */
+function gruposJustificativa(linhas: { rotulo: string; valor?: number; titulo?: boolean; destaque?: boolean }[]) {
+  const grupos: { titulo: string; linhas: typeof linhas }[] = [];
+  for (const l of linhas) {
+    if (l.titulo) grupos.push({ titulo: l.rotulo, linhas: [] });
+    else if (grupos.length > 0) grupos[grupos.length - 1].linhas.push(l);
+  }
+  return grupos;
+}
+
 function SummarySection({
   resumo,
   deducoesCobranca,
@@ -152,7 +162,7 @@ function SummarySection({
   const sobre = calcularRetencoesSobreCobrado(resumo, deducoesCobranca, baseRetencoesInformada, issPercentual);
   const ret = sobre?.retencoes ?? resumo.retencoes;
   return (
-    <View>
+    <View wrap={false}>
       <Text style={styles.sectionTitle}>Resumo</Text>
       <View style={styles.summaryGrid}>
         <View style={styles.summaryCol}>
@@ -191,24 +201,6 @@ function SummarySection({
                   <Text style={styles.summaryLabel}>do qual adiantamentos</Text>
                   <Text style={styles.summaryValue}>{fmt(cobranca.adiantamentos)}</Text>
                 </View>
-              )}
-            </>
-          )}
-          {justificativa && (
-            <>
-              <Text style={styles.sectionTitle}>Justificativa do saldo da Folha Final</Text>
-              {justificativa.aviso && <Text style={{ fontSize: 7.5, color: INK_SOFT, marginBottom: 3 }}>{justificativa.aviso}</Text>}
-              {justificativa.linhas.map((l, i) =>
-                l.titulo ? (
-                  <Text key={i} style={{ fontSize: 9, fontFamily: "Helvetica-Bold", color: ACCENT, marginTop: 6 }}>
-                    {l.rotulo}
-                  </Text>
-                ) : (
-                  <View key={i} style={l.destaque ? styles.summaryRowStrong : styles.summaryRow}>
-                    <Text style={l.destaque ? styles.summaryLabelStrong : styles.summaryLabel}>{l.rotulo}</Text>
-                    <Text style={l.destaque ? styles.summaryValueStrong : styles.summaryValue}>{fmt(l.valor ?? 0)}</Text>
-                  </View>
-                ),
               )}
             </>
           )}
@@ -275,6 +267,25 @@ function SummarySection({
           </View>
         </View>
       </View>
+      {justificativa && (
+        <View wrap={false}>
+          <Text style={[styles.sectionTitle, { marginTop: 8, marginBottom: 3 }]}>Justificativa do saldo da Folha Final</Text>
+          {justificativa.aviso && <Text style={{ fontSize: 7, color: INK_SOFT, marginBottom: 3 }}>{justificativa.aviso}</Text>}
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            {gruposJustificativa(justificativa.linhas).map((g, gi) => (
+              <View key={gi} style={{ flex: 1 }}>
+                <Text style={{ fontSize: 8, fontFamily: "Helvetica-Bold", color: ACCENT, marginBottom: 1 }}>{g.titulo}</Text>
+                {g.linhas.map((l, i) => (
+                  <View key={i} style={l.destaque ? [styles.summaryRowStrong, { paddingVertical: 2 }] : [styles.summaryRow, { paddingVertical: 1.5 }]}>
+                    <Text style={[l.destaque ? styles.summaryLabelStrong : styles.summaryLabel, { fontSize: 7 }]}>{l.rotulo}</Text>
+                    <Text style={[l.destaque ? styles.summaryValueStrong : styles.summaryValue, { fontSize: l.destaque ? 8 : 7 }]}>{fmt(l.valor ?? 0)}</Text>
+                  </View>
+                ))}
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
     </View>
   );
 }
