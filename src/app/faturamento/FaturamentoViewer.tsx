@@ -45,6 +45,8 @@ export interface VinculoColaborador {
   matricula: number;
   admissao: string | null;
   dataDemissao: string | null;
+  /** Situação do cadastro (ex.: Demitido, Desligado) — define quem tem o "Descontar a rescisão na Prévia". */
+  situacao?: string | null;
   motivoDemissao: string | null;
   /** Valor da rescisão do cadastro (campo "Rescisão", gravado pela Folha) — base do "Descontar a rescisão na Prévia". */
   valorRescisao?: number | null;
@@ -1152,7 +1154,7 @@ function ColaboradoresTable({
                       <td colSpan={16} className="bg-neutral-50 p-3">
                         <div className="flex flex-col gap-3">
                           <RegimeColaborador matricula={c.matricula} codServicoAtual={codServicoPorMatricula.get(c.matricula) ?? null} tomadores={tomadoresOpcoes} />
-                          {previa && (
+                          {previa && colaboradorDesligado(vinculoPorMatricula.get(c.matricula)) && (
                             <DescontarRescisaoPrevia
                               nome={c.nome}
                               valorRescisao={rescisaoDoColaborador(c, vinculoPorMatricula.get(c.matricula)?.valorRescisao ?? null)}
@@ -1189,6 +1191,12 @@ function ColaboradoresTable({
 }
 
 /** Percentual da Nota Fiscal do colaborador a DEDUZIR (ex.: 20) — 0 ou vazio deixa o valor normal; o valor a cobrar e o deduzido saem ao lado e vão no PDF; lembrado neste navegador. */
+/** Demitido/desligado: tem data de demissão ou a situação do cadastro diz isso. */
+function colaboradorDesligado(v: VinculoColaborador | undefined): boolean {
+  if (!v) return false;
+  return !!v.dataDemissao || /demit|deslig|rescis/i.test(v.situacao ?? "");
+}
+
 /** Prévia, dentro do colaborador: "Sim" desconta a rescisão dele direto do valor a cobrar da Prévia. */
 function DescontarRescisaoPrevia({ nome, valorRescisao, sim, onChange }: { nome: string; valorRescisao: number; sim: boolean; onChange: (sim: boolean) => void }) {
   return (
@@ -1198,9 +1206,8 @@ function DescontarRescisaoPrevia({ nome, valorRescisao, sim, onChange }: { nome:
         <select
           value={sim ? "sim" : "nao"}
           onChange={(e) => onChange(e.target.value === "sim")}
-          disabled={valorRescisao <= 0}
           aria-label={`Descontar a rescisão de ${nome} na Prévia`}
-          className="rounded-md border border-neutral-300 bg-white px-2 py-1 text-sm font-normal text-neutral-900 disabled:bg-neutral-100 disabled:text-neutral-400"
+          className="rounded-md border border-neutral-300 bg-white px-2 py-1 text-sm font-normal text-neutral-900"
         >
           <option value="nao">Não</option>
           <option value="sim">Sim</option>
@@ -1209,7 +1216,7 @@ function DescontarRescisaoPrevia({ nome, valorRescisao, sim, onChange }: { nome:
       <span className="text-xs text-emerald-900">
         {valorRescisao > 0
           ? `Rescisão: ${fmt(valorRescisao)} (Subtotal desconto da Rescisão do colaborador: Desc. Férias + Desc. 13º) — com "Sim" ele sai do valor a cobrar dele nesta Prévia.`
-          : "Este colaborador não tem valor de Rescisão (Subtotal desconto da Rescisão)."}
+          : "Sem valor de Rescisão (Subtotal desconto da Rescisão) lançado por enquanto — a marcação fica guardada e vale assim que houver."}
       </span>
     </div>
   );

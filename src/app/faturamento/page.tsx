@@ -183,6 +183,7 @@ export default async function FaturamentoPage({ searchParams }: { searchParams: 
       matricula,
       admissao: c?.admissao ?? null,
       dataDemissao: c?.dataDemissao ?? null,
+      situacao: c?.situacao ?? null,
       motivoDemissao: c?.dados.motivo_demissao ? String(c.dados.motivo_demissao) : null,
       valorRescisao: rescisaoPorMatricula.get(matricula) ?? null,
     };
