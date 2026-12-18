@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { GrossUpOperacao } from "@/lib/types";
+import { formatarGrossUpDoCampo } from "@/lib/grossUpCampo";
 import { descarregarCamposPendentes } from "./useCamposCompartilhados";
 
 const OPERACOES: { valor: GrossUpOperacao; simbolo: string; label: string; dica: string }[] = [
@@ -12,14 +13,19 @@ const OPERACOES: { valor: GrossUpOperacao; simbolo: string; label: string; dica:
   { valor: "/", simbolo: "÷", label: "divide a fatura", dica: "Nota Fiscal = Fatura ÷ Gross Up" },
 ];
 
+/**
+ * Gross Up do CENTRO DE CUSTO mostrado, só nesta competência: não altera o Gross Up do Tomador nem os outros centros de custo dele.
+ */
 export function GrossUpConfigForm({
-  tomadorCodigo,
-  tomadorNome,
+  competencia,
+  ccustoCodigo,
+  ccustoNome,
   grossUpInicial,
   grossUpOperacaoInicial,
 }: {
-  tomadorCodigo: number;
-  tomadorNome: string;
+  competencia: string;
+  ccustoCodigo: string;
+  ccustoNome: string;
   grossUpInicial: number;
   grossUpOperacaoInicial: GrossUpOperacao;
 }) {
@@ -31,6 +37,42 @@ export function GrossUpConfigForm({
   const [ok, setOk] = useState(false);
 
   const opAtual = OPERACOES.find((o) => o.valor === operacao) ?? OPERACOES[0];
+
+  async function gravar(valorCampo: string | null) {
+    const res = await fetch("/api/faturamento/campos", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ competencia, campo: "grossUp", alteracoes: { [ccustoCodigo]: valorCampo } }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error ?? "Falha ao salvar.");
+  }
+
+  function recarregarAoVivo() {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("aoVivo") === "1" && !url.searchParams.has("versao")) {
+      router.refresh();
+    } else {
+      url.searchParams.delete("versao");
+      url.searchParams.set("aoVivo", "1");
+      router.replace(url.pathname + url.search, { scroll: false });
+    }
+  }
+
+  async function usarDoTomador() {
+    setError(null);
+    setOk(false);
+    setBusy(true);
+    try {
+      await gravar(null);
+      setOk(true);
+      recarregarAoVivo();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Falha de rede ao salvar.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function salvar() {
     setError(null);
@@ -45,24 +87,11 @@ export function GrossUpConfigForm({
       if (!(await descarregarCamposPendentes())) {
         return setError("Ainda há valores pendentes na fatura. Aguarde e tente de novo.");
       }
-      const res = await fetch(`/api/tomadores/${tomadorCodigo}/gross-up`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ grossUp: num, grossUpOperacao: operacao }),
-      });
-      const data = await res.json();
-      if (!res.ok) return setError(data.error ?? "Falha ao salvar.");
+      await gravar(formatarGrossUpDoCampo(num * 100, operacao));
       setOk(true);
-      const url = new URL(window.location.href);
-      if (url.searchParams.get("aoVivo") === "1" && !url.searchParams.has("versao")) {
-        router.refresh();
-      } else {
-        url.searchParams.delete("versao");
-        url.searchParams.set("aoVivo", "1");
-        router.replace(url.pathname + url.search, { scroll: false });
-      }
-    } catch {
-      setError("Falha de rede ao salvar.");
+      recarregarAoVivo();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Falha de rede ao salvar.");
     } finally {
       setBusy(false);
     }
@@ -71,7 +100,7 @@ export function GrossUpConfigForm({
   return (
     <div className="flex flex-wrap items-end gap-2 text-xs">
       <label className="flex flex-col gap-1 font-medium text-neutral-500">
-        Gross Up ({tomadorNome})
+        Gross Up ({ccustoNome})
         <div className="flex items-center gap-1">
           <select
             value={operacao}
@@ -103,8 +132,17 @@ export function GrossUpConfigForm({
       >
         {busy ? "Salvando…" : "Salvar"}
       </button>
+      <button
+        type="button"
+        onClick={usarDoTomador}
+        disabled={busy}
+        title="Volta este centro de custo para o Gross Up do Tomador"
+        className="rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-50 disabled:opacity-50"
+      >
+        Usar o do Tomador
+      </button>
       {error && <p className="w-full text-red-700">{error}</p>}
-      {ok && <p className="w-full text-emerald-700">Gross Up salvo.</p>}
+      {ok && <p className="w-full text-emerald-700">Gross Up salvo só para este centro de custo.</p>}
     </div>
   );
 }

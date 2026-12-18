@@ -551,9 +551,10 @@ function TotalsCard({
           </p>
         </div>
         <GrossUpConfigForm
-          key={resumo.tomadorCodigo}
-          tomadorCodigo={resumo.tomadorCodigo}
-          tomadorNome={resumo.tomadorNome}
+          key={`${resumo.competencia}|${resumo.ccustoCodigo}|${resumo.tomadorGrossUp}|${resumo.tomadorGrossUpOperacao}`}
+          competencia={resumo.competencia}
+          ccustoCodigo={resumo.ccustoCodigo}
+          ccustoNome={resumo.ccustoNome}
           grossUpInicial={resumo.tomadorGrossUp}
           grossUpOperacaoInicial={resumo.tomadorGrossUpOperacao}
         />

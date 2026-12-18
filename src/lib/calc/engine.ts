@@ -66,7 +66,7 @@ function ehFaltaQueDescontaFatura(mov: Pick<Movimento, "codigo" | "evento">): bo
  * padrão); '-' subtrai (fatura - fatura×grossUp); '*' multiplica direto (fatura×grossUp); '/'
  * divide direto (fatura/grossUp). Gross Up 0 "desliga": NF = fatura, sem tributação nenhuma.
  */
-function calcularNf(fatura: number, grossUp: number, operacao: GrossUpOperacao): number {
+export function calcularNf(fatura: number, grossUp: number, operacao: GrossUpOperacao): number {
   if (grossUp <= 0) return fatura;
   switch (operacao) {
     case "-":

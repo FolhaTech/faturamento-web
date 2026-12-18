@@ -1,6 +1,7 @@
 import { sincronizarCreditosFeriasDaFolha } from "../repo/reservasFaturadas";
 import type { CamposCompartilhados } from "../camposCompartilhados";
 import { listCampos } from "../repo/camposFaturamento";
+import { aplicarGrossUpPorCcusto } from "./grossUpCcusto";
 import { getFaturaSalvaDoUsuario, getFaturaSalvaPorId } from "../repo/faturasSalvas";
 import { listEventosExcluidosKeys } from "../repo/eventosExcluidos";
 import { listMovimentosByCompetencia } from "../repo/movimentos";
@@ -49,7 +50,9 @@ export async function calcularLinesAoVivo(competencia: string): Promise<{ lines:
   await sincronizarCreditosFeriasDaFolha(competencia, [...new Set(movimentos.map((m) => m.matricula))]);
   const { lines, warnings } = await runEngine(movimentos, [competencia]);
   const excluidos = await listEventosExcluidosKeys(competencia);
-  return { lines: filtrarEventosExcluidos(lines, excluidos), warnings };
+  // Gross Up próprio de centros de custo (campo grossUp da competência): só esses centros mudam, o Tomador e os outros ficam como estão.
+  const campos = await listCampos(competencia, false);
+  return { lines: aplicarGrossUpPorCcusto(filtrarEventosExcluidos(lines, excluidos), campos.grossUp), warnings };
 }
 
 /**
