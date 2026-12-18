@@ -11,7 +11,7 @@ import { aplicarEmpregadosDoMes } from "./empregadosDoMes";
 import { CODIGO_DESCONTO_SALDO_FERIAS, CODIGO_DESCONTO_SALDO_UM_TERCO, eventoDoDescontoSaldo } from "./descontoSaldoFerias";
 import { CODIGO_DESCONTO_RESCISAO_PREVIA, EVENTO_DESCONTO_RESCISAO_PREVIA } from "./rescisao";
 import { mesReserva } from "./reservasFaturadas";
-import { ehPrevia } from "./tipoCompetencia";
+
 
 /**
  * Percentual de tributação padrão da Nota Fiscal (PIS 1,65% + COFINS 7,6% + ISS 2% + CSLL 1% +
@@ -861,7 +861,7 @@ async function generateDescontoSaldoFeriasCharges(movimentos: Movimento[], ctx: 
  */
 async function generateDescontoRescisaoPreviaCharges(movimentos: Movimento[], ctx: EngineContext): Promise<CalculatedLine[]> {
   const out: CalculatedLine[] = [];
-  const competencias = [...new Set(movimentos.map((m) => m.competencia))].filter(ehPrevia);
+  const competencias = [...new Set(movimentos.map((m) => m.competencia))];
   for (const competencia of competencias) {
     const campos = await listCampos(competencia, false);
     const matriculas = Object.entries(campos.descontarRescisao)

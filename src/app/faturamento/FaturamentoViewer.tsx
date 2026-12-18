@@ -1154,7 +1154,7 @@ function ColaboradoresTable({
                       <td colSpan={16} className="bg-neutral-50 p-3">
                         <div className="flex flex-col gap-3">
                           <RegimeColaborador matricula={c.matricula} codServicoAtual={codServicoPorMatricula.get(c.matricula) ?? null} tomadores={tomadoresOpcoes} />
-                          {previa && colaboradorDesligado(vinculoPorMatricula.get(c.matricula)) && (
+                          {colaboradorDesligado(vinculoPorMatricula.get(c.matricula)) && (
                             <DescontarRescisaoPrevia
                               nome={c.nome}
                               valorRescisao={rescisaoDoColaborador(c, vinculoPorMatricula.get(c.matricula)?.valorRescisao ?? null)}
@@ -1202,11 +1202,11 @@ function DescontarRescisaoPrevia({ nome, valorRescisao, sim, onChange }: { nome:
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2">
       <label className="flex items-center gap-2 text-xs font-medium text-emerald-900">
-        Descontar a rescisão na Prévia
+        Descontar a rescisão
         <select
           value={sim ? "sim" : "nao"}
           onChange={(e) => onChange(e.target.value === "sim")}
-          aria-label={`Descontar a rescisão de ${nome} na Prévia`}
+          aria-label={`Descontar a rescisão de ${nome}`}
           className="rounded-md border border-neutral-300 bg-white px-2 py-1 text-sm font-normal text-neutral-900"
         >
           <option value="nao">Não</option>
@@ -1215,7 +1215,7 @@ function DescontarRescisaoPrevia({ nome, valorRescisao, sim, onChange }: { nome:
       </label>
       <span className="text-xs text-emerald-900">
         {valorRescisao > 0
-          ? `Rescisão: ${fmt(valorRescisao)} (Subtotal desconto da Rescisão do colaborador: Desc. Férias + Desc. 13º) — com "Sim" ele sai do valor a cobrar dele nesta Prévia.`
+          ? `Rescisão: ${fmt(valorRescisao)} (Subtotal desconto da Rescisão do colaborador: Desc. Férias + Desc. 13º) — com "Sim" ele sai do valor a cobrar dele nesta competência.`
           : "Sem valor de Rescisão (Subtotal desconto da Rescisão) lançado por enquanto — a marcação fica guardada e vale assim que houver."}
       </span>
     </div>
