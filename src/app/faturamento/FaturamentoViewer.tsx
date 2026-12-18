@@ -696,7 +696,7 @@ function RubricasTable({
               <tr key={r.evento} className="hover:bg-neutral-50">
                 <Td>
                   {r.evento}
-                  <EncargoComponentesToggle codigo={r.codigo} evento={r.evento} tipo={r.tipo} encargo={encargosPorCodigo.get(r.codigo)} />
+                  {r.codigo !== 0 && <EncargoComponentesToggle codigo={r.codigo} evento={r.evento} tipo={r.tipo} encargo={encargosPorCodigo.get(r.codigo)} />}
                 </Td>
                 <Td right mono>
                   {fmt(r.valorBruto)}
@@ -739,6 +739,9 @@ function RubricasTable({
                 </Td>
                 {excluir && (
                   <Td right>
+                    {r.codigo === 0 ? (
+                      <span className="text-neutral-300">—</span>
+                    ) : (
                     <button
                       type="button"
                       disabled={excluir.busy}
@@ -748,6 +751,7 @@ function RubricasTable({
                     >
                       Excluir
                     </button>
+                    )}
                   </Td>
                 )}
               </tr>
@@ -1153,7 +1157,7 @@ function ColaboradoresTable({
                           )}
                           <DescontoProvisaoColaborador key={competencia} matricula={c.matricula} competencia={competencia} admissao={vinculoPorMatricula.get(c.matricula)?.admissao} dataDemissao={vinculoPorMatricula.get(c.matricula)?.dataDemissao} />
                           <RubricasTable
-                            rubricas={c.rubricas}
+                            rubricas={descontaRescisao ? [...c.rubricas, rubricaDescontoRescisao(rescisaoDescontada)] : c.rubricas}
                             encargosPorCodigo={encargosPorCodigo}
                             excluir={{ nomeColaborador: c.nome, onExcluir: (evento) => onExcluir(c.matricula, c.nome, evento), busy: busyExclusao }}
                           />
@@ -1164,7 +1168,7 @@ function ColaboradoresTable({
                               busy={busyExclusao}
                             />
                           )}
-                          <DescontosTable rubricas={descontaRescisao ? [...c.rubricas, rubricaDescontoRescisao(rescisaoDescontada)] : c.rubricas} />
+                          <DescontosTable rubricas={c.rubricas} />
                         </div>
                       </td>
                     </tr>
@@ -1180,13 +1184,13 @@ function ColaboradoresTable({
 }
 
 /** Percentual da Nota Fiscal do colaborador a DEDUZIR (ex.: 20) — 0 ou vazio deixa o valor normal; o valor a cobrar e o deduzido saem ao lado e vão no PDF; lembrado neste navegador. */
-/** Evento do desconto da rescisão na Prévia ("Sim"): aparece nos eventos do colaborador como desconto (valor negativo); a dedução em si entra no Valor a cobrar dele. */
+/** Evento do desconto da rescisão na Prévia ("Sim"): linha negativa na tabela de eventos do colaborador (debita Valor, Despesa, Fatura e Nota Fiscal dele); o mesmo valor sai do Valor a cobrar. Código 0 = linha calculada, sem encargos nem botão de excluir. */
 function rubricaDescontoRescisao(valor: number): RubricaSomada {
   return {
     codigo: 0,
     evento: "DESCONTO RESCISÃO NA PRÉVIA (Subtotal desconto: Desc. Férias + Desc. 13º)",
     tipo: "D",
-    trilha: "excluido",
+    trilha: "encargos",
     qtdLancamentos: 1,
     valorBruto: -valor,
     inss: 0,
@@ -1196,11 +1200,11 @@ function rubricaDescontoRescisao(valor: number): RubricaSomada {
     encInss: 0,
     encFgts: 0,
     totalProvisoes: 0,
-    despesa: 0,
+    despesa: -valor,
     taxaAdm: 0,
-    fatura: 0,
+    fatura: -valor,
     impostos: 0,
-    nf: 0,
+    nf: -valor,
   };
 }
 
