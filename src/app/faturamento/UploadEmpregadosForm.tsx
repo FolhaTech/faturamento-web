@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 interface Resumo {
   naPlanilha: number;
@@ -13,6 +13,22 @@ interface Resumo {
   duplicadas: number;
   /** Colaboradores que mudaram de Tomador (regime) neste envio — só no modo "cadastro". */
   tomadoresTrocados?: { matricula: number; nome: string; de: number; para: number }[];
+  /** Mês (MM/AAAA) em que a planilha foi guardada e se o cadastro atual foi mantido (mês mais antigo que o último enviado). */
+  mes?: string;
+  mesGuardado?: boolean;
+  cadastroAtualMantido?: boolean;
+}
+
+interface MesGuardado {
+  mes: string;
+  total: number;
+  enviadoEm: string;
+}
+
+/** Mês atual no formato do campo <input type="month"> (AAAA-MM). */
+function mesAtualInput(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
 /**
@@ -27,6 +43,20 @@ export function UploadEmpregadosForm({ modo = "vinculos" }: { modo?: "vinculos" 
   const [erro, setErro] = useState<string | null>(null);
   const [resumo, setResumo] = useState<Resumo | null>(null);
   const [nomeArquivo, setNomeArquivo] = useState<string | null>(null);
+  const [mes, setMes] = useState(mesAtualInput);
+  const [meses, setMeses] = useState<MesGuardado[]>([]);
+
+  const carregarMeses = useCallback(async () => {
+    try {
+      const res = await fetch("/api/colaboradores/vinculos");
+      if (res.ok) setMeses(((await res.json()) as { meses: MesGuardado[] }).meses);
+    } catch {
+      /* a lista é só informativa */
+    }
+  }, []);
+  useEffect(() => {
+    void carregarMeses();
+  }, [carregarMeses]);
 
   async function enviar(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -40,6 +70,8 @@ export function UploadEmpregadosForm({ modo = "vinculos" }: { modo?: "vinculos" 
     const formData = new FormData();
     formData.append("file", file);
     formData.append("modo", modo);
+    const [ano, mesNum] = mes.split("-");
+    if (ano && mesNum) formData.append("mes", `${mesNum}/${ano}`);
 
     setBusy(true);
     try {
@@ -66,6 +98,7 @@ export function UploadEmpregadosForm({ modo = "vinculos" }: { modo?: "vinculos" 
       setResumo(data as unknown as Resumo);
       formRef.current?.reset();
       setNomeArquivo(null);
+      void carregarMeses();
       router.refresh();
     } catch {
       setErro("A conexão caiu ao enviar o arquivo — confira o cadastro antes de enviar de novo.");
@@ -86,6 +119,17 @@ export function UploadEmpregadosForm({ modo = "vinculos" }: { modo?: "vinculos" 
           Centro de Custo nem os demais dados do cadastro.
         </p>}
       </div>
+      <label className="flex flex-wrap items-center gap-2 text-xs font-medium text-neutral-700">
+        Mês desta planilha
+        <input
+          type="month"
+          value={mes}
+          onChange={(e) => setMes(e.target.value)}
+          aria-label="Mês de referência da planilha de empregados"
+          className="rounded-md border border-neutral-300 px-2 py-1 text-sm font-normal text-neutral-900"
+        />
+        <span className="font-normal text-neutral-500">Cada mês fica guardado — a Folha de uma competência usa o Empregados em Excel do mês dela (ou o mais recente antes).</span>
+      </label>
       <input
         name="file"
         aria-label="Planilha de empregados"
@@ -104,6 +148,11 @@ export function UploadEmpregadosForm({ modo = "vinculos" }: { modo?: "vinculos" 
           {busy ? "Atualizando…" : modo === "cadastro" ? "Importar e atualizar cadastros" : "Atualizar admissões e rescisões"}
         </button>
       </div>
+      {meses.length > 0 && (
+        <p className="text-xs text-neutral-600">
+          <strong>Meses guardados:</strong> {meses.map((m) => `${m.mes} (${m.total} empregados)`).join(" · ")}
+        </p>
+      )}
       {erro && <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{erro}</div>}
       {resumo && (
         <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
@@ -111,6 +160,12 @@ export function UploadEmpregadosForm({ modo = "vinculos" }: { modo?: "vinculos" 
             {resumo.naPlanilha} empregado(s) na planilha — {resumo.criados !== undefined && `${resumo.criados} novo(s), `}{resumo.atualizados} atualizado(s), {resumo.semAlteracao} já estavam iguais
             {resumo.naoCadastrados > 0 ? `, ${resumo.naoCadastrados} sem cadastro no sistema (ignorados)` : ""}.
           </p>
+          {resumo.mes && (
+            <p className="mt-1 text-xs">
+              {resumo.mesGuardado ? `Planilha guardada como ${resumo.mes}.` : `Não foi possível guardar o mês ${resumo.mes}.`}
+              {resumo.cadastroAtualMantido ? " Como é um mês mais antigo que o último enviado, o cadastro atual não foi alterado." : ""}
+            </p>
+          )}
           {resumo.tomadoresTrocados && resumo.tomadoresTrocados.length > 0 && (
             <p className="mt-1 text-xs">
               {resumo.tomadoresTrocados.length} colaborador(es) trocaram de Tomador/regime: {resumo.tomadoresTrocados.map((t) => `${t.nome} (${t.de} → ${t.para})`).join("; ")}.

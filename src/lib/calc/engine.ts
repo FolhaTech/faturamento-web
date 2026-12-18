@@ -7,6 +7,7 @@ import { listInformativas } from "../repo/informativas";
 import { listTomadores } from "../repo/tomadores";
 import { normalizaTexto } from "../text";
 import type { Colaborador, Encargo, GrossUpOperacao, Movimento, TipoEvento, Tomador } from "../types";
+import { aplicarEmpregadosDoMes } from "./empregadosDoMes";
 import { CODIGO_DESCONTO_SALDO_FERIAS, CODIGO_DESCONTO_SALDO_UM_TERCO, eventoDoDescontoSaldo } from "./descontoSaldoFerias";
 import { CODIGO_DESCONTO_RESCISAO_PREVIA, EVENTO_DESCONTO_RESCISAO_PREVIA } from "./rescisao";
 import { mesReserva } from "./reservasFaturadas";
@@ -159,12 +160,15 @@ export interface EngineContext {
 }
 
 export async function buildContext(movimentos: Movimento[]): Promise<EngineContext> {
-  const [encargos, tomadores, colaboradoresPorMatricula, plrCeletista] = await Promise.all([
+  const [encargos, tomadores, colaboradoresAtuais, plrCeletista] = await Promise.all([
     listEncargos(),
     listTomadores(),
     getColaboradoresPorMatriculas(movimentos.map((m) => m.matricula)),
     getConfigNumero(CHAVE_PLR_CELETISTA, 29.32),
   ]);
+  // Cadastro como estava no Empregados em Excel do mês da competência (quando o cálculo é de uma competência só).
+  const competencias = [...new Set(movimentos.map((m) => m.competencia))];
+  const colaboradoresPorMatricula = await aplicarEmpregadosDoMes(colaboradoresAtuais, competencias.length === 1 ? competencias[0] : null);
   const encargosPorCodigo = new Map(encargos.map((e) => [e.codigo, e]));
   const tomadoresPorCodigo = new Map(tomadores.map((t) => [t.codigo, t]));
   return { encargosPorCodigo, colaboradoresPorMatricula, tomadoresPorCodigo, plrCeletista };

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { aplicarEmpregadosDoMes } from "@/lib/calc/empregadosDoMes";
 import { somaDescontosRescisaoPorMatriculas } from "@/lib/repo/descontosSaldo";
 import { getUsuarioAtual } from "@/lib/auth/sessao";
 import { aggregateByCcusto } from "@/lib/calc/aggregate";
@@ -164,7 +165,7 @@ export default async function FaturamentoPage({ searchParams }: { searchParams: 
   // CC (não obrigatório, digitado na própria tela de Faturamento — ver ColaboradoresTable em
   // FaturamentoViewer.tsx) não vem do motor de cálculo, então busca à parte por matrícula.
   const matriculasNaTela = [...new Set(resumos.flatMap((r) => r.colaboradores.map((c) => c.matricula)))];
-  const colaboradoresPorMatricula = await getColaboradoresPorMatriculas(matriculasNaTela);
+  const colaboradoresPorMatricula = await aplicarEmpregadosDoMes(await getColaboradoresPorMatriculas(matriculasNaTela), competenciaAtual);
   const colaboradoresCc = matriculasNaTela.map((matricula) => ({ matricula, cc: colaboradoresPorMatricula.get(matricula)?.cc ?? null }));
 
   // Seletor de regime (Tomador) por colaborador — ver RegimeColaborador.tsx.

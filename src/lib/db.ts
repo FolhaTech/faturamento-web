@@ -304,6 +304,17 @@ CREATE TABLE IF NOT EXISTS faturamento_campos (
   atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (competencia, campo, chave)
 );
+-- Planilha "Empregados em Excel" de cada mês, guardada inteira (um registro por matrícula e mês) — ver repo/empregadosMensal.ts. Meses diferentes
+-- convivem e nunca se apagam; reenviar o mesmo mês substitui só ele. A Folha de uma competência usa o cadastro do mês dela (ver calc/empregadosDoMes.ts).
+CREATE TABLE IF NOT EXISTS empregados_mensal (
+  mes TEXT NOT NULL,
+  ordem INTEGER NOT NULL,
+  matricula INTEGER NOT NULL,
+  dados TEXT NOT NULL,
+  enviado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (mes, matricula)
+);
+CREATE INDEX IF NOT EXISTS empregados_mensal_matricula_ordem ON empregados_mensal (matricula, ordem);
 `;
 
 export type Sql = ReturnType<typeof postgres>;
@@ -373,6 +384,6 @@ export async function resetDbForTests(): Promise<void> {
   }
   await ensureSchema();
   const sql = getDb();
-  await sql`TRUNCATE dias_ferias_informados, reservas_faturadas, reservas_creditos, tomadores, encargos, informativas, colaboradores, movimentos, descontos_saldo, faturas_salvas, eventos_excluidos, provisoes_mensais, usuarios, sessoes`;
+  await sql`TRUNCATE empregados_mensal, dias_ferias_informados, reservas_faturadas, reservas_creditos, tomadores, encargos, informativas, colaboradores, movimentos, descontos_saldo, faturas_salvas, eventos_excluidos, provisoes_mensais, usuarios, sessoes`;
   await sql`UPDATE configuracoes SET valor = 29.32 WHERE chave = 'plr_celetista'`;
 }

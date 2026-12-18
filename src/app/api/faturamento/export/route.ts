@@ -1,4 +1,5 @@
 import { createElement } from "react";
+import { aplicarEmpregadosDoMes } from "@/lib/calc/empregadosDoMes";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { NextResponse } from "next/server";
 import { getUsuarioAtual } from "@/lib/auth/sessao";
@@ -72,7 +73,7 @@ export async function GET(request: Request) {
     ),
   ];
   if (matriculasSelecionadas.length > 0) {
-    const cadastros = await getColaboradoresPorMatriculas(matriculasSelecionadas);
+    const cadastros = await aplicarEmpregadosDoMes(await getColaboradoresPorMatriculas(matriculasSelecionadas), competencia);
     const ccPorMatricula = new Map([...cadastros].map(([matricula, c]) => [matricula, c.cc]));
     const vinculoPorMatricula = new Map(
       [...cadastros].map(([matricula, c]) => [
@@ -135,7 +136,7 @@ export async function GET(request: Request) {
   const regimeLabel = fpas === 515 ? "Terceiro (CLT)" : fpas === 655 ? "Temporário" : null;
 
   // CC (não obrigatório, digitado na tela de Faturamento) não vem do motor de cálculo.
-  const colaboradoresPorMatricula = await getColaboradoresPorMatriculas(resumo.colaboradores.map((c) => c.matricula));
+  const colaboradoresPorMatricula = await aplicarEmpregadosDoMes(await getColaboradoresPorMatriculas(resumo.colaboradores.map((c) => c.matricula)), competencia);
   const ccPorMatricula = new Map([...colaboradoresPorMatricula].map(([matricula, colaborador]) => [matricula, colaborador.cc]));
   // Admissão e rescisão (planilha mensal Empregados em Excel, ver /api/colaboradores/vinculos) — colunas e cabeçalho do PDF.
   const vinculoPorMatricula = new Map(
