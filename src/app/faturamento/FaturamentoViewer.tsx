@@ -1164,7 +1164,7 @@ function ColaboradoresTable({
                               busy={busyExclusao}
                             />
                           )}
-                          <DescontosTable rubricas={c.rubricas} />
+                          <DescontosTable rubricas={descontaRescisao ? [...c.rubricas, rubricaDescontoRescisao(rescisaoDescontada)] : c.rubricas} />
                         </div>
                       </td>
                     </tr>
@@ -1180,6 +1180,30 @@ function ColaboradoresTable({
 }
 
 /** Percentual da Nota Fiscal do colaborador a DEDUZIR (ex.: 20) — 0 ou vazio deixa o valor normal; o valor a cobrar e o deduzido saem ao lado e vão no PDF; lembrado neste navegador. */
+/** Evento do desconto da rescisão na Prévia ("Sim"): aparece nos eventos do colaborador como desconto (valor negativo); a dedução em si entra no Valor a cobrar dele. */
+function rubricaDescontoRescisao(valor: number): RubricaSomada {
+  return {
+    codigo: 0,
+    evento: "DESCONTO RESCISÃO NA PRÉVIA (Subtotal desconto: Desc. Férias + Desc. 13º)",
+    tipo: "D",
+    trilha: "excluido",
+    qtdLancamentos: 1,
+    valorBruto: -valor,
+    inss: 0,
+    fgts: 0,
+    provFerias: 0,
+    prov13: 0,
+    encInss: 0,
+    encFgts: 0,
+    totalProvisoes: 0,
+    despesa: 0,
+    taxaAdm: 0,
+    fatura: 0,
+    impostos: 0,
+    nf: 0,
+  };
+}
+
 /** Prévia, dentro do colaborador: "Sim" desconta a rescisão dele direto do valor a cobrar da Prévia. */
 function DescontarRescisaoPrevia({ nome, valorRescisao, sim, onChange }: { nome: string; valorRescisao: number; sim: boolean; onChange: (sim: boolean) => void }) {
   return (
