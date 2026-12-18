@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
-import { rescisaoDoColaborador } from "@/lib/calc/rescisao";
+import { CODIGO_DESCONTO_RESCISAO_PREVIA, rescisaoDoColaborador } from "@/lib/calc/rescisao";
 import { trechoCnpjDoCcusto } from "@/lib/calc/lojasChama";
 import { useRouter } from "next/navigation";
 import { PERCENTUAL_ISS_PADRAO, type CcustoResumo, type ColaboradorResumo, type RubricaSomada } from "@/lib/calc/aggregate";
@@ -26,7 +26,7 @@ import { calcularRetencoesSobreCobrado } from "@/lib/calc/retencoesCobranca";
 import { casarPreviasComCcustos, complementarDaPrevia, justificativaFolhaFinal, PREVIA_VAZIA, valorCobrarDoCcusto, type PreviaDoCcusto, type PreviaParaComparar } from "@/lib/calc/cobrancaPrevia";
 import { adiantamentoDoMesSeguinte, ehFolhaFinal, ehPrevia, percentualPadraoDaCompetencia } from "@/lib/calc/tipoCompetencia";
 import type { CamposCompartilhados } from "@/lib/camposCompartilhados";
-import { useCamposCompartilhados } from "./useCamposCompartilhados";
+import { descarregarCamposPendentes, useCamposCompartilhados } from "./useCamposCompartilhados";
 import { RegimeColaborador, type TomadorOpcao } from "./RegimeColaborador";
 import { TomadorCentroCusto } from "./TomadorCentroCusto";
 import { UnificarCentrosDeCusto } from "./UnificarCentrosDeCusto";
@@ -112,7 +112,11 @@ export function FaturamentoViewer({
   const limparPercentuais = (matriculas: number[]) => compartilhados.limpar("percentual", matriculas.map(String));
   const adiantamentosTexto = compartilhados.valores.adiantamento;
   const descontarRescisaoTexto = compartilhados.valores.descontarRescisao;
-  const setDescontarRescisao = (matricula: number, sim: boolean) => compartilhados.alterar("descontarRescisao", String(matricula), sim ? "sim" : "");
+  // O desconto vira uma linha de verdade da fatura (ver generateDescontoRescisaoPreviaCharges): grava a escolha e recalcula a tela.
+  const setDescontarRescisao = async (matricula: number, sim: boolean) => {
+    compartilhados.alterar("descontarRescisao", String(matricula), sim ? "sim" : "");
+    if (await descarregarCamposPendentes()) router.refresh();
+  };
   const setAdiantamentoColaborador = (matricula: number, novo: string) => compartilhados.alterar("adiantamento", String(matricula), novo);
   const limparAdiantamentos = (matriculas: number[]) => compartilhados.limpar("adiantamento", matriculas.map(String));
   // Base das retenções digitada à mão, por centro de custo (chave = código do centro de custo). > 0 vale; vazio/0/inválido = base calculada.
@@ -137,24 +141,16 @@ export function FaturamentoViewer({
   const percentualFatura = percentualFaturaTexto.trim() === "" ? percentualFaturaPadrao : lerPercentual(percentualFaturaTexto);
   const setPercentualFatura = (ccustoCodigoChave: string, novo: string) => compartilhados.alterar("percentualFatura", ccustoCodigoChave, novo);
   /** Quem tem alguma dedução (percentual > 0 — próprio ou o do centro de custo — e/ou adiantamento > 0) — base do card de totais. */
-  const rescisaoCadastro = useMemo(() => new Map(colaboradoresVinculo.map((v) => [v.matricula, v.valorRescisao ?? 0] as const)), [colaboradoresVinculo]);
-  const deducoesDoCcusto = useMemo(() => {
-    // Prévia: rescisão do colaborador descontada direto do valor a cobrar ("Sim" na coluna Desc. rescisão).
-    const rescisoes = new Map<number, number>();
-    if (previa) {
-      for (const c of resumo?.colaboradores ?? []) {
-        const valor = descontarRescisaoTexto[String(c.matricula)] === "sim" ? rescisaoDoColaborador(c, rescisaoCadastro.get(c.matricula) ?? null) : 0;
-        if (valor > 0) rescisoes.set(c.matricula, valor);
-      }
-    }
-    return deducoesDoCentroDeCusto(
-      (resumo?.colaboradores ?? []).map((c) => c.matricula),
-      percentuaisTexto,
-      adiantamentosTexto,
-      percentualFatura,
-      rescisoes,
-    );
-  }, [resumo, previa, percentuaisTexto, adiantamentosTexto, percentualFatura, descontarRescisaoTexto, rescisaoCadastro]);
+  const deducoesDoCcusto = useMemo(
+    () =>
+      deducoesDoCentroDeCusto(
+        (resumo?.colaboradores ?? []).map((c) => c.matricula),
+        percentuaisTexto,
+        adiantamentosTexto,
+        percentualFatura,
+      ),
+    [resumo, percentuaisTexto, adiantamentosTexto, percentualFatura],
+  );
   /** Parâmetros do link de PDF com as deduções (só as dos colaboradores pedidos; todos quando `somente` é omitido). */
   function paramsDeducoes(somente?: number | Set<number>): string {
     const partes: string[] = [];
@@ -696,7 +692,7 @@ function RubricasTable({
               <tr key={r.evento} className="hover:bg-neutral-50">
                 <Td>
                   {r.evento}
-                  {r.codigo !== 0 && <EncargoComponentesToggle codigo={r.codigo} evento={r.evento} tipo={r.tipo} encargo={encargosPorCodigo.get(r.codigo)} />}
+                  {r.codigo !== CODIGO_DESCONTO_RESCISAO_PREVIA && <EncargoComponentesToggle codigo={r.codigo} evento={r.evento} tipo={r.tipo} encargo={encargosPorCodigo.get(r.codigo)} />}
                 </Td>
                 <Td right mono>
                   {fmt(r.valorBruto)}
@@ -739,7 +735,7 @@ function RubricasTable({
                 </Td>
                 {excluir && (
                   <Td right>
-                    {r.codigo === 0 ? (
+                    {r.codigo === CODIGO_DESCONTO_RESCISAO_PREVIA ? (
                       <span className="text-neutral-300">—</span>
                     ) : (
                     <button
@@ -1044,11 +1040,8 @@ function ColaboradoresTable({
               const percentual = percentualEfetivo(percentualTexto, percentualPadrao);
               const adiantamentoTexto = adiantamentosTexto[String(c.matricula)] ?? "";
               const adiantamento = adiantamentoAtivo(adiantamentoTexto);
-              const valorRescisao = previa ? rescisaoDoColaborador(c, vinculoPorMatricula.get(c.matricula)?.valorRescisao ?? null) : 0;
-              const descontaRescisao = valorRescisao > 0 && descontarRescisaoTexto[String(c.matricula)] === "sim";
-              const rescisaoDescontada = descontaRescisao ? valorRescisao : 0;
-              const cobranca = calcularCobranca(c.nf, percentual, (adiantamento ?? 0) + rescisaoDescontada);
-              const temDeducao = percentual !== null || adiantamento !== null || rescisaoDescontada > 0;
+              const cobranca = calcularCobranca(c.nf, percentual, adiantamento ?? 0);
+              const temDeducao = percentual !== null || adiantamento !== null;
               // Adiantamento maior que o que sobra do total dele deixaria o valor a cobrar negativo — avisa no campo.
               const adiantamentoAlto = adiantamento !== null && cobranca.cobrar < 0;
               return (
@@ -1157,7 +1150,7 @@ function ColaboradoresTable({
                           )}
                           <DescontoProvisaoColaborador key={competencia} matricula={c.matricula} competencia={competencia} admissao={vinculoPorMatricula.get(c.matricula)?.admissao} dataDemissao={vinculoPorMatricula.get(c.matricula)?.dataDemissao} />
                           <RubricasTable
-                            rubricas={descontaRescisao ? [...c.rubricas, rubricaDescontoRescisao(rescisaoDescontada)] : c.rubricas}
+                            rubricas={c.rubricas}
                             encargosPorCodigo={encargosPorCodigo}
                             excluir={{ nomeColaborador: c.nome, onExcluir: (evento) => onExcluir(c.matricula, c.nome, evento), busy: busyExclusao }}
                           />
@@ -1184,30 +1177,6 @@ function ColaboradoresTable({
 }
 
 /** Percentual da Nota Fiscal do colaborador a DEDUZIR (ex.: 20) — 0 ou vazio deixa o valor normal; o valor a cobrar e o deduzido saem ao lado e vão no PDF; lembrado neste navegador. */
-/** Evento do desconto da rescisão na Prévia ("Sim"): linha negativa na tabela de eventos do colaborador (debita Valor, Despesa, Fatura e Nota Fiscal dele); o mesmo valor sai do Valor a cobrar. Código 0 = linha calculada, sem encargos nem botão de excluir. */
-function rubricaDescontoRescisao(valor: number): RubricaSomada {
-  return {
-    codigo: 0,
-    evento: "DESCONTO RESCISÃO NA PRÉVIA (Subtotal desconto: Desc. Férias + Desc. 13º)",
-    tipo: "D",
-    trilha: "encargos",
-    qtdLancamentos: 1,
-    valorBruto: -valor,
-    inss: 0,
-    fgts: 0,
-    provFerias: 0,
-    prov13: 0,
-    encInss: 0,
-    encFgts: 0,
-    totalProvisoes: 0,
-    despesa: -valor,
-    taxaAdm: 0,
-    fatura: -valor,
-    impostos: 0,
-    nf: -valor,
-  };
-}
-
 /** Prévia, dentro do colaborador: "Sim" desconta a rescisão dele direto do valor a cobrar da Prévia. */
 function DescontarRescisaoPrevia({ nome, valorRescisao, sim, onChange }: { nome: string; valorRescisao: number; sim: boolean; onChange: (sim: boolean) => void }) {
   return (

@@ -1,7 +1,6 @@
 import { sincronizarCreditosFeriasDaFolha } from "../repo/reservasFaturadas";
 import type { CamposCompartilhados } from "../camposCompartilhados";
 import { listCampos } from "../repo/camposFaturamento";
-import { somaDescontosRescisaoPorMatriculas } from "../repo/descontosSaldo";
 import { getFaturaSalvaDoUsuario, getFaturaSalvaPorId } from "../repo/faturasSalvas";
 import { listEventosExcluidosKeys } from "../repo/eventosExcluidos";
 import { listMovimentosByCompetencia } from "../repo/movimentos";
@@ -133,10 +132,8 @@ async function previaTotalDe(competenciaPrevia: string, usuarioEmail: string | n
   // uma versão salva de antes de o % existir.
   const camposPrevia = await listCampos(competenciaPrevia);
   const resumosPrevia = aggregateByCcusto(lines, competenciaPrevia);
-  // Rescisão do colaborador (Subtotal desconto: Desc. Férias + Desc. 13º) — usada quando "Descontar a rescisão na Prévia" está em Sim.
-  const rescisaoCadastro = await somaDescontosRescisaoPorMatriculas([...new Set(resumosPrevia.flatMap((r) => r.colaboradores.map((c) => c.matricula)))]);
   return resumosPrevia.map((r) => {
-    const deducoes = deducoesDoCcusto(r, camposPrevia, true, rescisaoCadastro);
+    const deducoes = deducoesDoCcusto(r, camposPrevia, true);
     return {
       ccustoCodigo: r.ccustoCodigo,
       totalFatura: r.totalFatura,

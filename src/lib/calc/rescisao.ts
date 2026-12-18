@@ -40,3 +40,7 @@ export function rescisaoDoColaborador(colaborador: { rubricas: RubricaSomada[] }
   const arredondado = Math.round(total * 100) / 100;
   return arredondado > 0 ? arredondado : 0;
 }
+
+/** Código reservado e nome do evento sintético "Descontar a rescisão na Prévia" (ver generateDescontoRescisaoPreviaCharges em engine.ts). */
+export const CODIGO_DESCONTO_RESCISAO_PREVIA = 900010;
+export const EVENTO_DESCONTO_RESCISAO_PREVIA = "DESCONTO RESCISÃO NA PRÉVIA";

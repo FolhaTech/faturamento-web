@@ -1,13 +1,16 @@
 import { getColaboradoresPorMatriculas } from "../repo/colaboradores";
 import { CHAVE_PLR_CELETISTA, getConfigNumero } from "../repo/configuracoes";
-import { listDescontosSaldoPorCompetencias } from "../repo/descontosSaldo";
+import { listCampos } from "../repo/camposFaturamento";
+import { listDescontosSaldoPorCompetencias, somaDescontosRescisaoPorMatriculas } from "../repo/descontosSaldo";
 import { listEncargos } from "../repo/encargos";
 import { listInformativas } from "../repo/informativas";
 import { listTomadores } from "../repo/tomadores";
 import { normalizaTexto } from "../text";
 import type { Colaborador, Encargo, GrossUpOperacao, Movimento, TipoEvento, Tomador } from "../types";
 import { CODIGO_DESCONTO_SALDO_FERIAS, CODIGO_DESCONTO_SALDO_UM_TERCO, eventoDoDescontoSaldo } from "./descontoSaldoFerias";
+import { CODIGO_DESCONTO_RESCISAO_PREVIA, EVENTO_DESCONTO_RESCISAO_PREVIA } from "./rescisao";
 import { mesReserva } from "./reservasFaturadas";
+import { ehPrevia } from "./tipoCompetencia";
 
 /**
  * Percentual de tributação padrão da Nota Fiscal (PIS 1,65% + COFINS 7,6% + ISS 2% + CSLL 1% +
@@ -439,6 +442,7 @@ export async function runEngine(movimentos: Movimento[], competenciasAlvo: strin
   lines.push(...generateProvisaoRescisaoCharges(movimentos, ctx));
   lines.push(...generatePlrCharges(movimentos, ctx));
   lines.push(...(await generateDescontoSaldoFeriasCharges(movimentos, ctx, competenciasAlvo)));
+  lines.push(...(await generateDescontoRescisaoPreviaCharges(movimentos, ctx)));
 
   return { lines, warnings };
 }
@@ -842,5 +846,48 @@ async function generateDescontoSaldoFeriasCharges(movimentos: Movimento[], ctx: 
     });
   }
 
+  return out;
+}
+
+/**
+ * "Descontar a rescisão na Prévia" = Sim (campo descontarRescisao da competência, por matrícula): gera, nas competências de Prévia, uma linha de desconto
+ * (valor negativo) igual ao Subtotal desconto da Rescisão do colaborador (Desc. Férias + Desc. 13º, ver somaDescontosRescisaoPorMatriculas). Passa pela mesma
+ * cadeia do desconto de saldo — valor cheio -> taxa administrativa -> fatura -> gross-up de NF, sem INSS/FGTS/provisões —, então reduz Despesa, Fatura,
+ * NF, o Total fatura do centro de custo e o PDF. O centro de custo é o do lançamento do colaborador na própria competência.
+ */
+async function generateDescontoRescisaoPreviaCharges(movimentos: Movimento[], ctx: EngineContext): Promise<CalculatedLine[]> {
+  const out: CalculatedLine[] = [];
+  const competencias = [...new Set(movimentos.map((m) => m.competencia))].filter(ehPrevia);
+  for (const competencia of competencias) {
+    const campos = await listCampos(competencia, false);
+    const matriculas = Object.entries(campos.descontarRescisao)
+      .filter(([, v]) => v === "sim")
+      .map(([m]) => Number(m))
+      .filter((m) => Number.isInteger(m));
+    if (matriculas.length === 0) continue;
+    const valores = await somaDescontosRescisaoPorMatriculas(matriculas);
+    for (const matricula of matriculas) {
+      const valor = valores.get(matricula) ?? 0;
+      const doColaborador = movimentos.find((m) => m.competencia === competencia && m.matricula === matricula);
+      if (valor <= 0 || !doColaborador) continue; // só em quem tem lançamento na Prévia
+      const colaborador = ctx.colaboradoresPorMatricula.get(matricula);
+      if (!colaborador || colaborador.codServico == null) continue;
+      const tomador = ctx.tomadoresPorCodigo.get(colaborador.codServico);
+      if (!tomador || tomador.pendente) continue;
+      const ccusto = getCcusto(colaborador, ccustoDoMovimento(doColaborador));
+      const base = -valor;
+      const taxaAdmValor = base * tomador.taxaAdm;
+      const fatura = base + taxaAdmValor;
+      const nf = calcularNf(fatura, tomador.grossUp, tomador.grossUpOperacao);
+      out.push({
+        ...zeroLine({ ...doColaborador, codigo: CODIGO_DESCONTO_RESCISAO_PREVIA, evento: EVENTO_DESCONTO_RESCISAO_PREVIA }, tomador, ccusto, "encargos", base, "P"),
+        base,
+        taxaAdmValor,
+        fatura,
+        impostos: nf - fatura,
+        nf,
+      });
+    }
+  }
   return out;
 }
