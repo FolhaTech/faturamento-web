@@ -172,7 +172,7 @@ export async function getDescontoSaldoPorMatriculaECompetencia(matricula: number
 }
 
 /**
- * "Subtotal desconto" da Rescisão de cada colaborador (Desc. Férias + Desc. 13º da tela de Rescisão do colaborador): soma, em qualquer competência, dos descontos
+ * "Subtotal desconto" da Rescisão de cada colaborador (Desc. Férias + Desc. 13º da tela de Rescisão do colaborador; sem desconto lançado num tipo, usa o Subtotal provisão dele): soma, em qualquer competência, dos descontos
  * de saldo de férias/13º lançados na ficha e dos créditos da reserva da Folha — as mesmas duas fontes de listarDescontosEfetivosDoColaborador. Só devolve quem tem valor.
  */
 export async function somaDescontosRescisaoPorMatriculas(matriculas: number[]): Promise<Map<number, number>> {
@@ -181,15 +181,26 @@ export async function somaDescontosRescisaoPorMatriculas(matriculas: number[]): 
   if (unicos.length === 0) return resultado;
   await ensureSchema();
   const sql = getDb();
-  const rows = await sql<{ matricula: number; total: number }[]>`SELECT matricula, SUM(valor)::double precision AS total FROM (
-      SELECT d.matricula, ABS(d.valor) AS valor FROM descontos_saldo d WHERE d.matricula IN ${sql(unicos)} AND d.tipo IN ('ferias', 'terco')
+  // Por tipo (férias / 13º): o Subtotal desconto lançado; sem nenhum desconto lançado nesse tipo, vale o Subtotal provisão (acumulado líquido) —
+  // mesma regra do "aLancar" de calcularAcumuladoLiquido, pra rescisão de qualquer demitido ter valor.
+  const rows = await sql<{ matricula: number; tipo: string; total: number }[]>`SELECT matricula, tipo, SUM(valor)::double precision AS total FROM (
+      SELECT d.matricula, d.tipo, ABS(d.valor) AS valor FROM descontos_saldo d WHERE d.matricula IN ${sql(unicos)} AND d.tipo IN ('ferias', 'terco')
       UNION ALL
-      SELECT r.matricula, ABS(r.valor) / 100.0::double precision FROM reservas_creditos r WHERE r.matricula IN ${sql(unicos)} AND r.tipo IN ('ferias', 'terco') AND r.retirado_em IS NULL
+      SELECT r.matricula, r.tipo, ABS(r.valor) / 100.0::double precision FROM reservas_creditos r WHERE r.matricula IN ${sql(unicos)} AND r.tipo IN ('ferias', 'terco') AND r.retirado_em IS NULL
         AND EXISTS (SELECT 1 FROM colaboradores c WHERE c.matricula = r.matricula AND c.cod_servico = r.tomador)
-    ) t GROUP BY matricula`;
-  for (const r of rows) {
-    const v = Math.round(r.total * 100) / 100;
-    if (v > 0) resultado.set(r.matricula, v);
+    ) t GROUP BY matricula, tipo`;
+  const provs = await sql<{ matricula: number; ferias: number; terco: number }[]>`SELECT matricula, SUM(prov_ferias)::double precision AS ferias, SUM(prov_13)::double precision AS terco FROM provisoes_mensais WHERE matricula IN ${sql(unicos)} GROUP BY matricula`;
+  const desc = new Map<string, number>(rows.map((r) => [`${r.matricula}|${r.tipo}`, r.total]));
+  const soma = new Map<number, number>();
+  for (const p of provs) {
+    const ferias = desc.get(`${p.matricula}|ferias`) ?? 0;
+    const terco = desc.get(`${p.matricula}|terco`) ?? 0;
+    soma.set(p.matricula, (ferias > 0 ? ferias : Math.max(p.ferias, 0)) + (terco > 0 ? terco : Math.max(p.terco, 0)));
+  }
+  for (const r of rows) if (!soma.has(r.matricula)) soma.set(r.matricula, (desc.get(`${r.matricula}|ferias`) ?? 0) + (desc.get(`${r.matricula}|terco`) ?? 0));
+  for (const [matricula, total] of soma) {
+    const v = Math.round(total * 100) / 100;
+    if (v > 0) resultado.set(matricula, v);
   }
   return resultado;
 }
