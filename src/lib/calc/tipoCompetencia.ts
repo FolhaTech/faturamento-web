@@ -126,8 +126,13 @@ export function folhaFinalDoMesAnterior(competencia: string): string | null {
 /** Percentual do Total fatura que o Adiantamento Folha e a Prévia da Folha (Grupo Chama) deduzem quando ninguém digitou outro. */
 export const PERCENTUAL_PADRAO_CHAMA = 50;
 
-/** O "% a deduzir do Total fatura" padrão da competência: `PERCENTUAL_PADRAO_CHAMA` no Adiantamento Folha e na Prévia da Folha; null nas demais. */
+/** O "% a deduzir do Total fatura" padrão da competência: `PERCENTUAL_PADRAO_CHAMA` no Adiantamento Folha; null nas demais (a Prévia da Folha desconta o Valor a cobrar do Adiantamento Folha, ver adiantamentoDaPreviaDaFolha). */
 export function percentualPadraoDaCompetencia(competencia: string): number | null {
   const { tipo } = separarTipoCompetencia(competencia);
-  return tipo === "adiantamento" || tipo === "previa_folha" ? PERCENTUAL_PADRAO_CHAMA : null;
+  return tipo === "adiantamento" ? PERCENTUAL_PADRAO_CHAMA : null;
+}
+
+/** "11/2026 (Prévia da Folha)" -> "11/2026 (Adiantamento Folha)": o Adiantamento Folha cujo Valor a cobrar a Prévia da Folha desconta do Total fatura. null se não for Prévia da Folha. */
+export function adiantamentoDaPreviaDaFolha(competencia: string): string | null {
+  return trocarTipoCompetencia(competencia, "previa_folha", "adiantamento");
 }

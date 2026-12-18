@@ -63,6 +63,7 @@ export function FaturamentoViewer({
   tomadoresOpcoes,
   previaTotalFaturaPorCcusto,
   saldoFolhaFinal,
+  adiantamentoFolha,
   eventosExcluidos,
 }: {
   resumos: CcustoResumo[];
@@ -92,6 +93,8 @@ export function FaturamentoViewer({
   previaTotalFaturaPorCcusto: PreviaDoCcusto[];
   /** Grupo Chama, no Adiantamento Folha: saldo da Folha Final do mês anterior por centro de custo, cobrado junto com este Adiantamento. null nos demais tipos. */
   saldoFolhaFinal: { folhaFinal: string; porCcusto: { ccustoCodigo: string; saldo: number }[] } | null;
+  /** Prévia da Folha: Valor a cobrar do Adiantamento Folha do mês por matrícula — descontado do Total fatura de cada colaborador. */
+  adiantamentoFolha: Record<string, number>;
   /** Eventos excluídos manualmente da fatura, por colaborador (ver eventosExcluidos.ts) — usado só pro painel de restaurar, o cálculo já vem sem eles. */
   eventosExcluidos: { matricula: number; evento: string }[];
 }) {
@@ -141,6 +144,7 @@ export function FaturamentoViewer({
   const percentualFatura = percentualFaturaTexto.trim() === "" ? percentualFaturaPadrao : lerPercentual(percentualFaturaTexto);
   const setPercentualFatura = (ccustoCodigoChave: string, novo: string) => compartilhados.alterar("percentualFatura", ccustoCodigoChave, novo);
   /** Quem tem alguma dedução (percentual > 0 — próprio ou o do centro de custo — e/ou adiantamento > 0) — base do card de totais. */
+  const adiantamentoFolhaMap = useMemo(() => new Map(Object.entries(adiantamentoFolha).map(([m, v]) => [Number(m), v] as const)), [adiantamentoFolha]);
   const deducoesDoCcusto = useMemo(
     () =>
       deducoesDoCentroDeCusto(
@@ -148,8 +152,9 @@ export function FaturamentoViewer({
         percentuaisTexto,
         adiantamentosTexto,
         percentualFatura,
+        adiantamentoFolhaMap,
       ),
-    [resumo, percentuaisTexto, adiantamentosTexto, percentualFatura],
+    [resumo, percentuaisTexto, adiantamentosTexto, percentualFatura, adiantamentoFolhaMap],
   );
   /** Parâmetros do link de PDF com as deduções (só as dos colaboradores pedidos; todos quando `somente` é omitido). */
   function paramsDeducoes(somente?: number | Set<number>): string {
@@ -397,6 +402,7 @@ export function FaturamentoViewer({
             onPercentualChange={setPercentualColaborador}
             adiantamentosTexto={adiantamentosTexto}
             onAdiantamentoChange={setAdiantamentoColaborador}
+            adiantamentoFolha={adiantamentoFolha}
             previa={previa}
             descontarRescisaoTexto={descontarRescisaoTexto}
             onDescontarRescisaoChange={setDescontarRescisao}
@@ -928,6 +934,7 @@ function ColaboradoresTable({
   onPercentualChange,
   adiantamentosTexto,
   onAdiantamentoChange,
+  adiantamentoFolha,
   previa,
   descontarRescisaoTexto,
   onDescontarRescisaoChange,
@@ -954,6 +961,8 @@ function ColaboradoresTable({
   /** Adiantamento em reais digitado de cada colaborador (matrícula -> texto) e o setter — ver AdiantamentoInput. */
   adiantamentosTexto: Record<string, string>;
   onAdiantamentoChange: (matricula: number, novo: string) => void;
+  /** Prévia da Folha: Valor a cobrar do Adiantamento Folha de cada colaborador (matrícula -> valor), descontado da Nota Fiscal dele. */
+  adiantamentoFolha: Record<string, number>;
   /** Competência de Prévia: habilita o "Sim/Não" que desconta a rescisão do colaborador direto no valor a cobrar. */
   previa: boolean;
   descontarRescisaoTexto: Record<string, string>;
@@ -1040,8 +1049,9 @@ function ColaboradoresTable({
               const percentual = percentualEfetivo(percentualTexto, percentualPadrao);
               const adiantamentoTexto = adiantamentosTexto[String(c.matricula)] ?? "";
               const adiantamento = adiantamentoAtivo(adiantamentoTexto);
-              const cobranca = calcularCobranca(c.nf, percentual, adiantamento ?? 0);
-              const temDeducao = percentual !== null || adiantamento !== null;
+              const doAdiantamentoFolha = adiantamentoFolha[String(c.matricula)] ?? 0;
+              const cobranca = calcularCobranca(c.nf, percentual, (adiantamento ?? 0) + doAdiantamentoFolha);
+              const temDeducao = percentual !== null || adiantamento !== null || doAdiantamentoFolha > 0;
               // Adiantamento maior que o que sobra do total dele deixaria o valor a cobrar negativo — avisa no campo.
               const adiantamentoAlto = adiantamento !== null && cobranca.cobrar < 0;
               return (
@@ -1098,6 +1108,7 @@ function ColaboradoresTable({
                     <Td right onClick={(e) => e.stopPropagation()}>
                       <AdiantamentoInput
                         texto={adiantamentoTexto}
+                        placeholder={doAdiantamentoFolha > 0 ? `${fmt(doAdiantamentoFolha)} (Adiant. Folha)` : undefined}
                         invalido={(adiantamentoTexto.trim() !== "" && lerValorReais(adiantamentoTexto) === null) || adiantamentoAlto}
                         aviso={adiantamentoAlto ? "Adiantamento maior que o total do colaborador após o percentual" : undefined}
                         onChange={(novo) => onAdiantamentoChange(c.matricula, novo)}
@@ -1221,7 +1232,7 @@ function PercentualInput({ texto, invalido, placeholder, onChange }: { texto: st
 }
 
 /** Adiantamento em reais (ex.: 1.500,00) deduzido do total do colaborador, somado à dedução do percentual — R$ 0 ou vazio = sem adiantamento; vai no PDF; lembrado neste navegador. */
-function AdiantamentoInput({ texto, invalido, aviso, onChange }: { texto: string; invalido: boolean; aviso?: string; onChange: (novo: string) => void }) {
+function AdiantamentoInput({ texto, invalido, aviso, placeholder, onChange }: { texto: string; invalido: boolean; aviso?: string; placeholder?: string; onChange: (novo: string) => void }) {
   return (
     <span className="inline-flex items-center gap-1" title={aviso}>
       <span className="text-xs text-neutral-500">R$</span>
@@ -1229,7 +1240,8 @@ function AdiantamentoInput({ texto, invalido, aviso, onChange }: { texto: string
         value={texto}
         onChange={(e) => onChange(e.target.value)}
         inputMode="decimal"
-        placeholder="—"
+        placeholder={placeholder ?? "—"}
+        title={placeholder ? "Valor a cobrar do Adiantamento Folha do mês — já descontado do Total fatura dele nesta Prévia da Folha" : undefined}
         aria-label="Adiantamento em reais"
         className={`w-24 rounded-md border px-2 py-1 text-right text-xs text-neutral-900 ${invalido ? "border-red-400 bg-red-50" : "border-neutral-300"}`}
       />

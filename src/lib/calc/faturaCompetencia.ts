@@ -10,7 +10,7 @@ import { calcularCobranca } from "../percentualCobranca";
 import type { CalculatedLine } from "./engine";
 import { runEngine } from "./engine";
 import { filtrarEventosExcluidos } from "./eventosExcluidos";
-import { competenciasDePreviaDaFolha, ehFolhaFinal, folhaFinalDoMesAnterior } from "./tipoCompetencia";
+import { adiantamentoDaPreviaDaFolha, competenciasDePreviaDaFolha, ehFolhaFinal, folhaFinalDoMesAnterior } from "./tipoCompetencia";
 
 /** Total fatura (NF) e Valor a cobrar de um Centro de Custo na Prévia — usados pra comparar Prévia x Folha (ver calcularPreviaTotalFaturaPorCcusto). */
 /**
@@ -124,6 +124,20 @@ function somarNoCcusto(alvo: PreviaTotalPorCcusto, mais: PreviaTotalPorCcusto): 
 }
 
 /** Total fatura e Valor a cobrar, por Centro de Custo, de UMA competência já cobrada (Prévia, Adiantamento Folha ou Prévia da Folha). */
+/**
+ * Prévia da Folha (Grupo Chama): o Valor a cobrar de cada colaborador no Adiantamento Folha do mesmo mês — a Prévia da Folha cobra o Total fatura MENOS isso.
+ * Vazio quando a competência não é Prévia da Folha ou não há Adiantamento Folha do mês.
+ */
+export async function adiantamentoFolhaPorMatricula(competencia: string, usuarioEmail: string | null): Promise<Map<number, number>> {
+  const resultado = new Map<number, number>();
+  const adiantamento = adiantamentoDaPreviaDaFolha(competencia);
+  if (!adiantamento) return resultado;
+  for (const ccusto of await previaTotalDe(adiantamento, usuarioEmail)) {
+    for (const c of ccusto.colaboradores ?? []) resultado.set(c.matricula, Math.round(((resultado.get(c.matricula) ?? 0) + c.valorCobrar) * 100) / 100);
+  }
+  return resultado;
+}
+
 async function previaTotalDe(competenciaPrevia: string, usuarioEmail: string | null): Promise<PreviaTotalPorCcusto[]> {
   const { lines } = await carregarEngineLines(competenciaPrevia, usuarioEmail);
   if (lines.length === 0) return [];
@@ -132,8 +146,9 @@ async function previaTotalDe(competenciaPrevia: string, usuarioEmail: string | n
   // uma versão salva de antes de o % existir.
   const camposPrevia = await listCampos(competenciaPrevia);
   const resumosPrevia = aggregateByCcusto(lines, competenciaPrevia);
+  const adiantamentoFolha = await adiantamentoFolhaPorMatricula(competenciaPrevia, usuarioEmail);
   return resumosPrevia.map((r) => {
-    const deducoes = deducoesDoCcusto(r, camposPrevia, true);
+    const deducoes = deducoesDoCcusto(r, camposPrevia, true, adiantamentoFolha);
     return {
       ccustoCodigo: r.ccustoCodigo,
       totalFatura: r.totalFatura,

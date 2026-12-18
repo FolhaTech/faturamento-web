@@ -85,13 +85,14 @@ export function percentualFaturaDoCcusto(campos: CamposCompartilhados, ccustoCod
  * Deduções por colaborador de um centro de custo, a partir dos valores compartilhados da competência. Em competência de Prévia
  * (`prévia` = true) o percentual do centro de custo vale para todo colaborador sem percentual próprio.
  */
-export function deducoesDoCcusto(resumo: CcustoResumo, campos: CamposCompartilhados, previa: boolean): Map<number, DeducaoColaborador> {
+export function deducoesDoCcusto(resumo: CcustoResumo, campos: CamposCompartilhados, previa: boolean, adiantamentoFolha: Map<number, number> = new Map()): Map<number, DeducaoColaborador> {
   const padrao = previa ? percentualFaturaDoCcusto(campos, resumo.ccustoCodigo, resumo.competencia) : null;
   return deducoesDoCentroDeCusto(
     resumo.colaboradores.map((c) => c.matricula),
     campos.percentual,
     campos.adiantamento,
     padrao,
+    adiantamentoFolha,
   );
 }
 

@@ -3,7 +3,7 @@ import { somaDescontosRescisaoPorMatriculas } from "@/lib/repo/descontosSaldo";
 import { getUsuarioAtual } from "@/lib/auth/sessao";
 import { aggregateByCcusto } from "@/lib/calc/aggregate";
 import { ehAdiantamento, ORDEM_TIPOS, ROTULO_TIPO, ordemCompetencia, separarTipoCompetencia, type TipoCompetencia } from "@/lib/calc/tipoCompetencia";
-import { carregarEngineLines, resolverPreviaPorCcusto, saldoDaFolhaFinalAnterior, type PreviaTotalPorCcusto } from "@/lib/calc/faturaCompetencia";
+import { adiantamentoFolhaPorMatricula, carregarEngineLines, resolverPreviaPorCcusto, saldoDaFolhaFinalAnterior, type PreviaTotalPorCcusto } from "@/lib/calc/faturaCompetencia";
 import { filtrarLinesPorColaborador, type FiltrosColaborador } from "@/lib/calc/filtroColaboradores";
 import { camposVazios, type CamposCompartilhados } from "@/lib/camposCompartilhados";
 import { listCampos } from "@/lib/repo/camposFaturamento";
@@ -114,6 +114,8 @@ export default async function FaturamentoPage({ searchParams }: { searchParams: 
   // complementar que já devia estar fechado.
   let previaTotalFaturaPorCcusto: PreviaTotalPorCcusto[] = [];
   // Grupo Chama: no Adiantamento Folha, o saldo da Folha Final do mês anterior (Folha Final − Adiantamento − Prévia da Folha) que é cobrado junto.
+  // Prévia da Folha (Grupo Chama): Valor a cobrar do Adiantamento Folha do mês por matrícula — descontado do Total fatura.
+  let adiantamentoFolha: Record<string, number> = {};
   let saldoFolhaFinal: Awaited<ReturnType<typeof saldoDaFolhaFinalAnterior>> = null;
   // Eventos excluídos manualmente da fatura, por colaborador (ver eventosExcluidos.ts) — já
   // somem do cálculo ao vivo (carregarEngineLines abaixo aplica o filtro), essa lista aqui é só
@@ -144,6 +146,7 @@ export default async function FaturamentoPage({ searchParams }: { searchParams: 
     resumos = aggregateByCcusto(lines, competenciaAtual);
 
     previaTotalFaturaPorCcusto = await resolverPreviaPorCcusto(competenciaAtual, usuarioEmail, previaCongelada);
+    adiantamentoFolha = Object.fromEntries([...(await adiantamentoFolhaPorMatricula(competenciaAtual, aoVivo ? null : usuarioEmail))].map(([m, v]) => [String(m), v]));
     if (ehAdiantamento(competenciaAtual)) {
       saldoFolhaFinal = await saldoDaFolhaFinalAnterior(
         competenciaAtual,
@@ -418,6 +421,7 @@ export default async function FaturamentoPage({ searchParams }: { searchParams: 
             tomadoresOpcoes={tomadoresOpcoes}
             previaTotalFaturaPorCcusto={previaTotalFaturaPorCcusto}
             saldoFolhaFinal={saldoFolhaFinal}
+            adiantamentoFolha={adiantamentoFolha}
             eventosExcluidos={eventosExcluidos}
           />
         </>
